@@ -27,6 +27,17 @@ public record InstanceCredentialCreateReq(
      * @throws InstanceException when a scope code is unknown
      */
     public Set<InstanceScope> toScopes() {
+        return parseScopes(scopes);
+    }
+
+    /**
+     * Validates scope codes for both the admin and the self-service issuance payloads.
+     *
+     * @param scopes raw scope codes, may be {@code null}
+     * @return the validated, de-duplicated scopes
+     * @throws InstanceException when a scope code is unknown
+     */
+    public static Set<InstanceScope> parseScopes(List<String> scopes) {
         if (scopes == null || scopes.isEmpty()) {
             return new LinkedHashSet<>();
         }

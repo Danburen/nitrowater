@@ -29,6 +29,8 @@ const nav = computed<NavItem[]>(() => {
     { to: '/plugins', label: '插件中心' },
     { to: '/chat', label: 'NitroBot' },
     { to: '/runner', label: '代码在线运行' },
+    // Every signed-in account may bind its own VeloChatX machines; anonymous visitors cannot use it.
+    ...(isLoggedIn.value ? [{ to: '/my-instances', label: '我的实例' }] : []),
     // 文档 / 服务器 入口暂缓：托管的文档后续再独立分开，入口统一走「插件中心」；服务器列表功能未开发。
     // { id: 'docs', label: '文档' },
     // { id: 'servers', label: '服务器' },

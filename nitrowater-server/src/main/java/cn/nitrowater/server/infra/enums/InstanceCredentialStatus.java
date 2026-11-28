@@ -2,6 +2,8 @@ package cn.nitrowater.server.infra.enums;
 
 import lombok.Getter;
 
+import java.util.Locale;
+
 /**
  * Lifecycle of a VeloChatX instance api-key. Persisted as {@code tinyint UNSIGNED}.
  *
@@ -32,5 +34,19 @@ public enum InstanceCredentialStatus {
             }
         }
         throw new IllegalArgumentException("Unknown InstanceCredentialStatus value: " + value);
+    }
+
+    /**
+     * Parses a user-supplied filter, tolerating case and surrounding whitespace.
+     *
+     * @param value filter text, or {@code null} / blank for no constraint
+     * @return the matching status, or {@code null} when the filter is absent
+     * @throws IllegalArgumentException when the text names no known status
+     */
+    public static InstanceCredentialStatus parse(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return valueOf(value.trim().toUpperCase(Locale.ROOT));
     }
 }

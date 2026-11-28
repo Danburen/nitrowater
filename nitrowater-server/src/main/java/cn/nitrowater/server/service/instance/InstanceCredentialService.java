@@ -17,11 +17,14 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lifecycle of user-level VeloChatX api-keys: issue, verify and revoke.
@@ -38,8 +41,12 @@ public class InstanceCredentialService {
     private static final int KEY_RANDOM_BYTES = 32;
     private static final int MAX_PAGE_SIZE = 100;
 
+    private static final long LAST_USED_WRITE_INTERVAL_MS = 60_000L;
+
     private final InstanceCredentialRepository credentials;
     private final SecureRandom random = new SecureRandom();
+    /** Throttles the bookkeeping write so a 30s heartbeat does not mean a DB update every 30s. */
+    private final ConcurrentHashMap<Long, Instant> lastUsedWrites = new ConcurrentHashMap<>();
 
     public InstanceCredentialService(InstanceCredentialRepository credentials) {
         this.credentials = credentials;
@@ -123,6 +130,63 @@ public class InstanceCredentialService {
     }
 
     /**
+     * Self-service counterpart of {@link #list(String, InstanceCredentialStatus, int, int)}: the
+     * owner filter is mandatory so a caller can never enumerate somebody else's credentials.
+     *
+     * @param ownerUid logical owner uid from the browser session
+     * @param keyword  optional kid / prefix / remark substring
+     * @param status   optional lifecycle filter
+     * @param page     zero-based page index
+     * @param size     page size
+     * @return one page of the caller's credentials
+     */
+    @Transactional(readOnly = true)
+    public Page<InstanceCredential> listByOwner(Long ownerUid, String keyword, InstanceCredentialStatus status,
+            int page, int size) {
+        Objects.requireNonNull(ownerUid, "ownerUid is required for a self-service listing");
+        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"));
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(MAX_PAGE_SIZE, Math.max(1, size)), sort);
+        return credentials.findAll(InstanceCredentialSpec.ownerOf(ownerUid, status, keyword), pageable);
+    }
+
+    /**
+     * Records a successful authentication on the credential. The write is throttled to one per
+     * minute per key: heartbeats are frequent, but {@code last_used_at} is an admin-facing hint.
+     *
+     * @param id credential primary key
+     */
+    @Transactional
+    public void markUsed(Long id) {
+        if (id == null) {
+            return;
+        }
+        Instant now = Instant.now();
+        Instant previous = lastUsedWrites.putIfAbsent(id, now);
+        if (previous == null) {
+            touch(id, now);
+            return;
+        }
+        if (Duration.between(previous, now).toMillis() >= LAST_USED_WRITE_INTERVAL_MS
+                && lastUsedWrites.replace(id, previous, now)) {
+            touch(id, now);
+        }
+    }
+
+    /** @return the credential addressed by its stable kid */
+    @Transactional(readOnly = true)
+    public InstanceCredential requireByKeyId(String keyId) {
+        return credentials.findByKeyId(keyId)
+                .orElseThrow(() -> InstanceException.notFound("Instance credential not found: " + keyId));
+    }
+
+    private void touch(Long id, Instant at) {
+        credentials.findById(id).ifPresent(credential -> {
+            credential.setLastUsedAt(at);
+            credentials.save(credential);
+        });
+    }
+
+    /**
      * @param id credential primary key
      * @return the credential
      * @throws InstanceException when not found
@@ -131,6 +195,26 @@ public class InstanceCredentialService {
     public InstanceCredential require(Long id) {
         return credentials.findById(id)
                 .orElseThrow(() -> InstanceException.notFound("Instance credential not found: " + id));
+    }
+
+    /**
+     * Loads a credential for a self-service action, rejecting rows owned by somebody else.
+     *
+     * <p>A foreign id is reported as not-found rather than forbidden: otherwise the endpoint would
+     * confirm that another user's credential exists.</p>
+     *
+     * @param id       credential primary key
+     * @param ownerUid uid of the signed-in caller
+     * @return the caller's credential
+     * @throws InstanceException when missing or owned by another account
+     */
+    @Transactional(readOnly = true)
+    public InstanceCredential requireOwned(Long id, Long ownerUid) {
+        InstanceCredential credential = require(id);
+        if (!Objects.equals(credential.getOwnerUid(), ownerUid)) {
+            throw InstanceException.notFound("Instance credential not found: " + id);
+        }
+        return credential;
     }
 
     /** @return {@code nw_live_} + 32 random bytes encoded as unpadded base64url (43 chars) */

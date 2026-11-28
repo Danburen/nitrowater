@@ -2,6 +2,7 @@ package cn.nitrowater.server.service.instance;
 
 import cn.nitrowater.server.infra.entity.InstanceCredential;
 import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
+import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.infra.repository.InstanceCredentialRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -12,6 +13,7 @@ import java.util.Set;
 import static cn.nitrowater.server.infra.enums.InstanceScope.RPC_EXECUTE;
 import static cn.nitrowater.server.infra.enums.InstanceScope.TELEMETRY_WRITE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -71,6 +73,20 @@ class InstanceCredentialServiceTest {
         when(rows.findByKeyHash("0".repeat(64))).thenReturn(Optional.of(row));
 
         assertThat(service.verify("nw_live_somekey")).isEmpty();
+    }
+
+    @Test
+    void requireOwnedRejectsAnotherUsersCredentialAsNotFound() {
+        InstanceCredential row = issue().credential();
+        row.setId(11L);
+        row.setOwnerUid(7L);
+        when(rows.findById(11L)).thenReturn(Optional.of(row));
+
+        assertThat(service.requireOwned(11L, 7L)).isSameAs(row);
+        assertThatThrownBy(() -> service.requireOwned(11L, 8L))
+                .isInstanceOf(InstanceException.class);
+        assertThatThrownBy(() -> service.requireOwned(12L, 7L))
+                .isInstanceOf(InstanceException.class);
     }
 
     private InstanceCredentialService.IssuedCredential issue() {

@@ -141,6 +141,10 @@ public class SecurityConfig {
                         .clearAuthentication(true)
                         .deleteCookies("BFFSESSION", "XSRF-TOKEN"))
                 .csrf(csrf -> csrf
+                        // VeloChatX is a server-side plugin with no session and no CSRF token. Its
+                        // heartbeat / status / result POSTs are authenticated by the api-key at the
+                        // business service, so only this narrow prefix skips the cookie CSRF check.
+                        .ignoringRequestMatchers("/api/public/instance/**")
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(csrfRequestHandler))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)

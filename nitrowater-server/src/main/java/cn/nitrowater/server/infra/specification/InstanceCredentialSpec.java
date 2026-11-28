@@ -24,4 +24,22 @@ public final class InstanceCredentialSpec {
                 .likeIgnoreCaseAny(keyword, "keyId", "keyPrefix", "remark")
                 .build();
     }
+
+    /**
+     * Matches only credentials owned by one account — the self-service listing must never see
+     * another user's keys even when the caller passes a keyword that matches them.
+     *
+     * @param ownerUid logical owner uid (must be non-null at the caller)
+     * @param status   optional lifecycle filter
+     * @param keyword  optional case-insensitive match on kid / prefix / remark
+     * @return the combined specification
+     */
+    public static Specification<InstanceCredential> ownerOf(Long ownerUid, InstanceCredentialStatus status,
+            String keyword) {
+        return SpecificationBuilder.<InstanceCredential>builder()
+                .eq("ownerUid", ownerUid)
+                .eq("status", status)
+                .likeIgnoreCaseAny(keyword, "keyId", "keyPrefix", "remark")
+                .build();
+    }
 }

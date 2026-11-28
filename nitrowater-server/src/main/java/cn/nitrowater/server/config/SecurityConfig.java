@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import cn.nitrowater.core.infrastructure.security.ResourceServerJwtConfig;
@@ -46,6 +47,7 @@ public class SecurityConfig {
 
     /** The decoder and the authorities converter come from core (shared by every downstream service). */
     @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
             JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         http
@@ -62,6 +64,9 @@ public class SecurityConfig {
                         // (method security stays as defence in depth).
                         .requestMatchers("/api/admin/**")
                         .hasAnyAuthority("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+                        // Every /api/ui/** surface is available to signed-in users. Ownership is
+                        // enforced in the controllers: users reach only their own keys/instances,
+                        // admins reach all of them (UiAccess.isAdmin).
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
                         .decoder(jwtDecoder)

@@ -36,7 +36,7 @@ Base URL：`https://n.example.com/api/public/instance`
 |---|---|---|---|
 | POST | `/api/public/instance/heartbeat` | 30s 常驻；首绑注册 + 门控 | `ApiResponse<HeartbeatResp>` |
 | POST | `/api/public/instance/status` | 5s，仅 viewers>0；payload ≤2KB | `ApiResponse<StatusAck>` |
-| GET | `/api/public/instance/commands/stream` | **SSE 常驻**；`Last-Event-ID` 重放 | `text/event-stream`（不包裹） |
+| GET | `/api/public/instance/commands/stream?instanceId=<UUID>` | **SSE 常驻**；`Last-Event-ID` 重放；`instanceId` 必填（一把 key 可挂 3 台） | `text/event-stream`（不包裹） |
 | POST | `/api/public/instance/commands/{id}/result` | 命令结果回传 | `ApiResponse<ResultAck>` |
 
 请求头统一 `Authorization: Bearer nw_live_<43字符>`。SSE 连接建立时认证一次，后续事件不再逐条鉴权。
@@ -71,10 +71,24 @@ Base URL：`https://n.example.com/api/public/instance`
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/api/ui/stream?instanceId=...` | 登录用户 | SSE：status / command_result fan-out |
-| POST | `/api/ui/commands` | `ROLE_ADMIN` | 下发命令，返回 `202` + `ApiResponse<{id}>` |
+| POST | `/api/ui/commands` | 登录用户（仅本人实例）/ 管理员（全部实例） | 下发命令，返回 `202` + `ApiResponse<{commandId}>` |
 | GET | `/api/ui/instances` | 登录用户 | 实例列表（注册表）+ 最近一次状态（内存） |
 
-### 1.3 管理侧（key 生命周期 + 实例注册表）
+### 1.3 自助侧与管理侧（key 生命周期 + 实例注册表）
+
+**自助侧（每个登录用户管理自己的设备）**：owner 一律取浏览器会话 uid，请求体不接受 `ownerUid`；
+foreign id 一律按 `not_found` 处理，避免探测他人凭据。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/ui/instance-credentials` | 分页列表，只含当前用户的 key（脱敏） |
+| POST | `/api/ui/instance-credentials` | 签发属于自己的用户级 key；明文只返回一次 |
+| POST | `/api/ui/instance-credentials/{id}/revoke` | 吊销自己的 key |
+| GET | `/api/ui/instance-credentials/{id}/instances` | 该 key 下的实例列表 |
+| POST | `/api/ui/instance-credentials/{id}/instances/{instanceId}/rename` | 改显示名 |
+| POST | `/api/ui/instance-credentials/{id}/instances/{instanceId}/remove` | 移除实例并释放槽位 |
+
+**管理侧（运维可代任意用户签发、查看全部）**：
 
 **key 管理**：
 
@@ -94,9 +108,9 @@ Base URL：`https://n.example.com/api/public/instance`
 
 沿用现有 `/api/admin/**` 兜底规则 + 控制器 `@PreAuthorize("hasAuthority('ROLE_ADMIN')")`。
 
-**签发流程（key 只定用户，实例由 V 自带）**：运维在 NW 管理页填备注 → 点击「生成实例凭据」→
-N 签发用户级 key（带 `kid`/`scopes`/`owner_uid`，**不绑定任何实例 id**），明文 key 只展示一次 →
-运维把**同一把 key** 贴到最多 3 台 V（`vcx remote set <key>`）→
+**签发流程（key 只定用户，实例由 V 自带）**：用户在「我的实例」页（或运维在管理页代签）填备注 →
+点击「签发凭据」→ N 签发用户级 key（带 `kid`/`scopes`/`owner_uid`，**不绑定任何实例 id**），明文 key 只展示一次 →
+用户把**同一把 key** 贴到最多 3 台 V（`vcx remote set <key>`）→
 每台 V 首次启动自己生成 UUID，首次心跳把 `(key_id, instanceId)` 注册进来 →
 N 校验配额（<3）后登记、生成显示名并随心跳回显 → NW 页面可见并可改名/移除。
 
@@ -213,8 +227,9 @@ SecurityFilterChain instanceChain(HttpSecurity http, InstanceApiKeyFilter apiKey
 - **注册陷阱**：`Filter` 型 Bean 会被 Spring Boot 自动注册到 Servlet 容器，出现在 security 链里会执行两次。
   用 `FilterRegistrationBean<InstanceApiKeyFilter>` 设 `setEnabled(false)`，只交给 security 链。
 - 命令下发端点再加方法级 `@PreAuthorize("hasAuthority('SCOPE_RPC_EXECUTE')")`，防止只有上报权限的 key 发命令。
-- 链 2 里补一条 `.requestMatchers("/api/ui/commands/**").hasAnyAuthority("ROLE_ADMIN","ROLE_SUPER_ADMIN")`
-  作为兜底（和 `/api/admin/**` 同一模式）。
+- `/api/ui/**`（含 commands 与自助凭据端点）在链 2 只要求登录；归属判定在控制器里做：
+  `UiAccess.isAdmin(auth)` 为真才用 `requireAnyLive`，否则用 `requireOwned(uid, instanceId)`。
+  `/api/admin/**` 仍保留链级 + 方法级双重管理员兜底。
 
 ### 2.3 身份、注册与唯一性
 
@@ -485,7 +500,8 @@ GET 的 SSE 是安全方法，不受影响，但同一路径前缀的 POST 必�
 
 ### 3.2 `InstanceStreamProxyController`（新增）
 
-- `GET /api/public/instance/commands/stream`：V 的命令 SSE。预处理下游状态/头，非 2xx 回 JSON 错误
+- `GET /api/public/instance/commands/stream?instanceId=...`：V 的命令 SSE。查询串必须原样转发，
+  否则下游无法定位实例；预处理下游状态/头，非 2xx 回 JSON 错误
   （409/403 在此路径返回，要让 V 读得到 `.code`）；2xx 则按 `AiStreamProxyController` 的模式逐块
   `write` + `flush`，带 `Content-Type: text/event-stream`、`Cache-Control: no-store`、`X-Accel-Buffering: no`。
 - `GET /api/ui/stream`：浏览器 SSE。这个路径有会话，用 `BffTokenService.accessToken(...)` 取 Bearer JWT，
@@ -511,9 +527,11 @@ BFF 当前 `spring.mvc.async.request-timeout: 180s`。两条长 SSE 会被掐断
   用 `AdminFilterCard` + `AdminPage` + `AdminSettingsGroup` 等既有件；签发弹窗只显示一次明文 key。
 - 实例注册表 UI：每个 key 展开显示其实例列表（`displayName` / UUID / lastSeen / bootId），
   提供「改名」「移除」按钮（对应 §1.3 端点）；移除前二次确认（会释放槽位）。
-- `src/features/admin/RemoteMonitor.vue`（首期可放管理端）：实例选择、状态卡片、命令按钮、实时事件流。
-  AI/UI 都用同一个 `instanceId` 或 `displayName` 选实例。
-- `src/features/admin/menu.ts` + `src/router/index.ts`：加入口。
+- `src/features/instances/MyInstances.vue`：登录用户自助页（签发/列表/吊销/改名/移除），
+  展开实例后可直接下发命令，结果通过 `/api/ui/stream` 的 `command_result` 事件回显。
+- `src/router/index.ts`：`/my-instances`；`AppHeader` 顶栏与 `UserMenu` 均加入口（移动端走后者）。
+- 管理端 `RemoteMonitor.vue`（统一管理视图）仍属后续阶段；AI/UI 都用同一个 `instanceId` 或
+  `displayName` 选实例。
 - **EventSource 的设备指纹**：`EventSource` 不能设 header，但 `SessionGuardFilter` 先读 `X-Device-Fp`
   再读 `nitrowater_device_fp` Cookie（登录时已镜像），同源 `EventSource` 自动带 Cookie，因此可用。
   不要给 `/api/ui/stream` 改用 `fetch` 流式读取来"补 header"，那会破坏现有会话约定。

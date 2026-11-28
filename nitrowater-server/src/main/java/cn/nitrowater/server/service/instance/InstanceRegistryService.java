@@ -9,10 +9,12 @@ import cn.nitrowater.server.infra.specification.InstanceRegistrySpec;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * The instance registry: first-bind registration, per-key quota, display-name assignment and the
@@ -56,6 +58,25 @@ public class InstanceRegistryService {
             InstanceRegistry row = existing.get();
             row.setBootId(bootId);
             row.setLastSeenAt(Instant.now());
+            return registry.save(row);
+        }
+
+        // A soft-deleted row still occupies the unique (key_id, instance_id) index. Revive it instead
+        // of inserting a duplicate, so "remove then re-bind the same UUID" actually works.
+        var removed = registry.findByKeyIdAndInstanceId(keyId, instanceId);
+        if (removed.isPresent()) {
+            if (registry.countByKeyIdAndRemovedAtIsNull(keyId) >= InstanceLimits.MAX_INSTANCES_PER_KEY) {
+                throw InstanceException.limitExceeded("Api-key already owns "
+                        + InstanceLimits.MAX_INSTANCES_PER_KEY + " instances");
+            }
+            InstanceRegistry row = removed.get();
+            Instant now = Instant.now();
+            row.setRemovedAt(null);
+            row.setOwnerUid(ownerUid);
+            row.setBootId(bootId);
+            row.setDisplayName(availableName(instanceId, ownerUid));
+            row.setFirstSeenAt(now);
+            row.setLastSeenAt(now);
             return registry.save(row);
         }
 
@@ -140,6 +161,52 @@ public class InstanceRegistryService {
     public InstanceRegistry requireLive(String keyId, String instanceId) {
         return registry.findByKeyIdAndInstanceIdAndRemovedAtIsNull(keyId, instanceId)
                 .orElseThrow(() -> InstanceException.notFound("Instance not found: " + instanceId));
+    }
+
+    /**
+     * @param ownerUid   logical owner uid
+     * @param instanceId instance UUID
+     * @return the owner's live row
+     * @throws InstanceException when not found
+     */
+    @Transactional(readOnly = true)
+    public InstanceRegistry requireOwned(Long ownerUid, String instanceId) {
+        return registry.findByOwnerUidAndInstanceIdAndRemovedAtIsNull(ownerUid, instanceId)
+                .orElseThrow(() -> InstanceException.notFound("Instance not found: " + instanceId));
+    }
+
+    /**
+     * Resolves an instance by UUID for an admin command. A UUID is globally unique in practice, but
+     * the table has no cross-key uniqueness, so a duplicate is reported as a conflict instead of
+     * silently commanding the wrong machine.
+     *
+     * @param instanceId instance UUID
+     * @return the live row
+     * @throws InstanceException when absent or ambiguous
+     */
+    @Transactional(readOnly = true)
+    public InstanceRegistry requireAnyLive(String instanceId) {
+        List<InstanceRegistry> rows = registry.findByInstanceIdAndRemovedAtIsNull(instanceId);
+        if (rows.isEmpty()) {
+            throw InstanceException.notFound("Instance not found: " + instanceId);
+        }
+        if (rows.size() > 1) {
+            throw InstanceException.conflict("Instance id is registered under several keys: " + instanceId);
+        }
+        return rows.get(0);
+    }
+
+    /**
+     * @param ownerUid owner filter, or {@code null} for all instances (admin)
+     * @param keyword  optional substring filter
+     * @return all matching live instances, most recently seen first
+     */
+    @Transactional(readOnly = true)
+    public List<InstanceRegistry> listForUi(Long ownerUid, String keyword) {
+        var spec = ownerUid == null
+                ? InstanceRegistrySpec.allOf(keyword)
+                : InstanceRegistrySpec.ownerOf(ownerUid, keyword);
+        return registry.findAll(spec, Sort.by(Direction.DESC, "lastSeenAt"));
     }
 
     /** @return a name derived from the UUID, salted until it is free for this owner */

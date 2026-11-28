@@ -62,8 +62,11 @@ public class AdminInstanceCredentialController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.success(credentialService.list(keyword, parseStatus(status), page, size)
-                .map(InstanceCredentialResp::from));
+        return ApiResponse.success(
+                credentialService
+                        .list(keyword, parseStatus(status), page, size)
+                        .map(InstanceCredentialResp::from)
+        );
     }
 
     /**

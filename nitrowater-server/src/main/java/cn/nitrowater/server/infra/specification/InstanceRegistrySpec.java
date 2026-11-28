@@ -24,4 +24,32 @@ public final class InstanceRegistrySpec {
                 .likeIgnoreCaseAny(keyword, "displayName", "instanceId", "bootId")
                 .build();
     }
+
+    /**
+     * Matches live instances owned by one user (browser surface, non-admin users).
+     *
+     * @param ownerUid logical owner uid
+     * @param keyword  optional case-insensitive match
+     * @return the combined specification
+     */
+    public static Specification<InstanceRegistry> ownerOf(Long ownerUid, String keyword) {
+        return SpecificationBuilder.<InstanceRegistry>builder()
+                .eq("ownerUid", ownerUid)
+                .where((root, query, cb) -> cb.isNull(root.get("removedAt")))
+                .likeIgnoreCaseAny(keyword, "displayName", "instanceId", "bootId")
+                .build();
+    }
+
+    /**
+     * Matches every live instance (admin browser surface).
+     *
+     * @param keyword optional case-insensitive match
+     * @return the combined specification
+     */
+    public static Specification<InstanceRegistry> allOf(String keyword) {
+        return SpecificationBuilder.<InstanceRegistry>builder()
+                .where((root, query, cb) -> cb.isNull(root.get("removedAt")))
+                .likeIgnoreCaseAny(keyword, "displayName", "instanceId", "bootId")
+                .build();
+    }
 }

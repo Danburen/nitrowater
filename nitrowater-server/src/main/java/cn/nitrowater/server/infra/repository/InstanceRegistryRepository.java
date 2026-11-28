@@ -19,6 +19,29 @@ public interface InstanceRegistryRepository
     Optional<InstanceRegistry> findByKeyIdAndInstanceIdAndRemovedAtIsNull(String keyId, String instanceId);
 
     /**
+     * Finds a row regardless of its soft-delete state, so a removed instance can be rebound without
+     * colliding with the unique {@code (key_id, instance_id)} index.
+     *
+     * @param keyId      credential kid
+     * @param instanceId V-generated UUID
+     * @return the row, if one ever existed for this pair
+     */
+    Optional<InstanceRegistry> findByKeyIdAndInstanceId(String keyId, String instanceId);
+
+    /**
+     * @param ownerUid    logical owner uid
+     * @param instanceId  V-generated UUID
+     * @return the owner's live row for this instance, if any
+     */
+    Optional<InstanceRegistry> findByOwnerUidAndInstanceIdAndRemovedAtIsNull(Long ownerUid, String instanceId);
+
+    /**
+     * @param instanceId V-generated UUID
+     * @return all live rows using this UUID (normally one)
+     */
+    List<InstanceRegistry> findByInstanceIdAndRemovedAtIsNull(String instanceId);
+
+    /**
      * @param keyId credential kid
      * @return number of instances still occupying a slot for this key
      */
