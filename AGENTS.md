@@ -47,6 +47,40 @@
 10. **实体归属**：跨服务共享的实体与仓储放 `nitrowater-core`（`core.domain.*` + `core.infrastructure.persistence.*`），服务用 `@EntityScan` + `@EnableJpaRepositories` 显式声明扫描范围；**只属于单个服务**的实体留在该模块，spec 与实体同包（`server.infra.specification` / `resource.application.specification`）。**不要**为了"统一"把各库实体全堆进 core——core 会变成所有 schema 的耦合点，`compileOnly` 数据栈的边界也失去意义。
 11. **可测性**：spec 不碰容器，用 `@DataJpaTest` 可直接断言生成的 where；改动 spec 时要能回答"哪个索引能消化这个条件"。
 
+## 流式响应（SSE）约定（强制）
+
+实时面全部走 SSE（`text/event-stream`）：`/api/ui/stream`（浏览器看实例）、
+`/api/public/instance/commands/stream`（插件收命令）、`/api/ai/agent/chat/stream`（agent 回答）。
+
+1. **刷新粒度 = 一条逻辑消息**：一个 SSE event 刷一次。禁止按字节 / 按 8 KB / 按毫秒在传输层攒
+   （表现就是"卡几分钟后一起冒出来"）；反过来，批量传输（文件、导出、打包）**不要** flush，让容器按块走。
+2. **`spring.http.response.flush.enabled=true` 只属于 bff 与 server，且它不是"每次写都刷"**：
+   `ServletServerHttpResponse#getBody()` 默认返回 `StreamUtils.nonFlushing(...)`，该包装只把 `flush()`
+   变成空操作，`write()` 完全不变。所以它只影响 `StreamingResponseBody`（lambda 拿到的正是这个流，
+   而 Spring 要等 body 跑完才 flush 一次）；没有 `StreamingResponseBody` 的服务（resource 等）保持默认。
+3. **`SseEmitter` 不依赖第 2 条**：handler 每次 `send()` 之后走 `ServerHttpResponse#flush()` →
+   `HttpServletResponse#flushBuffer()`。但**任何长连接都必须有心跳**：统一用
+   `web.sse.SseKeepAlive.start(scheduler, emitter, onFailure)`（20 s 注释帧），并在
+   `onCompletion` / `onError` / `onTimeout` 三处取消任务 —— 漏取消就是对已完成的响应无限写注释。
+4. **状态流可合并、事件流不可合并**：`status` 只保留最新值（`InstanceSessionRegistry.latestStatus`），
+   慢消费者丢中间态而不是排队；`command` / `command_result` 必须带 `id` + `Last-Event-ID` 可重放
+   （`replayBuffer`）。连接时先推快照再推增量，别让新页面等下一个上报周期。
+5. **超时链必须递增**：心跳 20 s < emitter 超时（实例 150 s / AI 180 s）< BFF async 与 JDK read 超时 180 s。
+   改任意一段都要同步核对另外两段，否则表现为"固定几分钟断一次"。
+6. **新增 SSE 端点照抄这套骨架**：`produces = TEXT_EVENT_STREAM_VALUE`、`Cache-Control: no-store`、
+   BFF 中继加 `X-Accel-Buffering: no` 且逐读 flush、挂 `SseKeepAlive`；错误体必须在**任何 SSE 字节之前**
+   返回（提交之后再抛异常，客户端只会拿到一段无法解析的流）。
+7. **不要给 `text/event-stream` 开压缩**（Spring Boot 的 `server.compression.mime-types` 默认不含它，别加）：
+   压缩会把小帧攒进 deflate 块，等于把流重新变成批。
+8. **连接数**：HTTP/1.1 每源 6 条并发连接，一条 EventSource 常驻占一条。列表页要同时盯多台机器时用
+   **一条**流带过滤条件，不要每台开一条。
+9. **"平滑输出"放渲染层，不放传输层**：网络逐帧，前端 `requestAnimationFrame` 按速率吐字
+   （`NitroBotView.streamInto` 的 `pump`）+ markdown 渲染缓存（`MarkdownContent` 的 `HTML_CACHE`）。
+   不要为了"省带宽"攒 token —— 一次回答省几十 KB，代价是首字延迟和尾帧卡住。
+
+部署侧（公网 nginx）见 `deploy/docker/nginx-proxy-client-body.conf`：`proxy_buffering off` +
+长 `proxy_read_timeout`，与上面的应用侧约定共同生效，缺一不可。
+
 ## 其它工程约定
 
 - **无 subagent**：由主进程直接执行，不派子代理/后台任务。

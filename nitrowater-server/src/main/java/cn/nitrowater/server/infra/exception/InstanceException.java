@@ -51,6 +51,11 @@ public class InstanceException extends CodedException {
         return new InstanceException(HttpStatus.SERVICE_UNAVAILABLE, InstanceCodes.OFFLINE, reason);
     }
 
+    /** @return a 503 rejection when the deployment switched instance integration off */
+    public static InstanceException disabled(String reason) {
+        return new InstanceException(HttpStatus.SERVICE_UNAVAILABLE, InstanceCodes.DISABLED, reason);
+    }
+
     /** @return a 404 rejection when a credential or instance cannot be found */
     public static InstanceException notFound(String reason) {
         return new InstanceException(HttpStatus.NOT_FOUND, "not_found", reason);

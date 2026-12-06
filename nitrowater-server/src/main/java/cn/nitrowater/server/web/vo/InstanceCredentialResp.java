@@ -12,7 +12,7 @@ import java.util.List;
  *
  * @param id         primary key (used by revoke / instance operations)
  * @param keyId      kid, display id
- * @param keyPrefix  {@code nw_live_} plus the first 4 chars
+ * @param keyPrefix  {@code nw_} plus the first 4 chars
  * @param keyLast4   last 4 chars
  * @param scopes     granted scope codes
  * @param status     lifecycle status

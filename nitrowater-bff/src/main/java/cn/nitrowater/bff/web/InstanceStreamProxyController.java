@@ -5,25 +5,25 @@ import cn.nitrowater.bff.security.ReauthRequiredException;
 import cn.nitrowater.bff.security.SessionGuardFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 
 /**
  * Chunk-by-chunk SSE proxy for the two remote-monitoring streams.
@@ -36,23 +36,26 @@ import java.util.List;
 @RestController
 public class InstanceStreamProxyController {
 
-    private static final long STREAM_READ_TIMEOUT_MS = 180_000L;
+    private static final String DISABLED_JSON =
+            "{\"success\":false,\"code\":\"instance_integration_disabled\","
+                    + "\"message\":\"VeloChatX instance integration is disabled\",\"data\":null}";
 
-    private final RestClient serverRestClient;
+    private final HttpClient httpClient;
+    private final String rsBaseUrl;
     private final BffTokenService tokens;
+    private final boolean integrationEnabled;
 
     public InstanceStreamProxyController(
             @Value("${app.rs.base-url}") String rsBaseUrl,
             @Value("${app.api.connect-timeout-ms:3000}") long connectTimeoutMs,
-            @Value("${app.api.read-timeout-ms:45000}") long readTimeoutMs,
+            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled,
             BffTokenService tokens) {
-        HttpClient httpClient = HttpClient.newBuilder()
+        this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(Math.max(readTimeoutMs, STREAM_READ_TIMEOUT_MS)));
-        this.serverRestClient = RestClient.builder().baseUrl(rsBaseUrl).requestFactory(requestFactory).build();
+        this.rsBaseUrl = rsBaseUrl;
         this.tokens = tokens;
+        this.integrationEnabled = integrationEnabled;
     }
 
     /**
@@ -63,6 +66,9 @@ public class InstanceStreamProxyController {
      */
     @GetMapping(path = "/api/public/instance/commands/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<StreamingResponseBody> instanceStream(HttpServletRequest request) {
+        if (!integrationEnabled) {
+            return jsonError(HttpStatus.SERVICE_UNAVAILABLE, DISABLED_JSON);
+        }
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (authorization == null || authorization.isBlank()) {
             return jsonError(HttpStatus.UNAUTHORIZED,
@@ -82,6 +88,9 @@ public class InstanceStreamProxyController {
     @GetMapping(path = "/api/ui/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<StreamingResponseBody> browserStream(HttpServletRequest request,
             jakarta.servlet.http.HttpServletResponse response, Authentication authentication) {
+        if (!integrationEnabled) {
+            return jsonError(HttpStatus.SERVICE_UNAVAILABLE, DISABLED_JSON);
+        }
         String accessToken;
         try {
             accessToken = tokens.accessToken(authentication, request, response);
@@ -93,7 +102,14 @@ public class InstanceStreamProxyController {
         return relay(request, "Bearer " + accessToken, true, authentication);
     }
 
-    /** Preflights downstream, then streams the body or relays a JSON error verbatim. */
+    /**
+     * Preflights downstream with the JDK client directly, then streams the body.
+     *
+     * <p>Deliberately not {@code RestClient.exchange(...)}: with Spring's client the response body
+     * was readable inside the exchange extractor but produced nothing afterwards, so every SSE
+     * relayed through it hung with zero bytes. Driving {@code HttpClient} ourselves keeps the
+     * upstream body stream untouched from the first byte to the last.</p>
+     */
     private ResponseEntity<StreamingResponseBody> relay(HttpServletRequest request, String authorization,
             boolean isBrowserSession, Authentication authentication) {
         String path = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
@@ -101,49 +117,47 @@ public class InstanceStreamProxyController {
             path = request.getRequestURI();
         }
         String query = request.getQueryString();
-        String target = query == null || query.isEmpty() ? path : path + "?" + query;
+        String target = rsBaseUrl + (query == null || query.isEmpty() ? path : path + "?" + query);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, authorization);
-        headers.setAccept(List.of(MediaType.TEXT_EVENT_STREAM));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
+                .header("X-Forwarded-For", request.getRemoteAddr())
+                .GET();
         String lastEventId = request.getHeader("Last-Event-ID");
         if (lastEventId != null) {
-            headers.set("Last-Event-ID", lastEventId);
+            builder.header("Last-Event-ID", lastEventId);
         }
-        headers.set("X-Forwarded-For", request.getRemoteAddr());
 
-        ResponseEntity<Resource> upstream = serverRestClient.get()
-                .uri(target)
-                .headers(all -> all.addAll(headers))
-                .exchange((upstreamRequest, upstreamResponse) -> {
-                    InputStream input = upstreamResponse.getBody();
-                    Resource body = input == null ? null : new InputStreamResource(input);
-                    HttpHeaders forwarded = new HttpHeaders();
-                    if (upstreamResponse.getStatusCode().value() == 401 && isBrowserSession
-                            && authentication != null) {
-                        SessionGuardFilter.invalidate(request);
-                        forwarded.set("X-Auth-Reason", "upstream_unauthorized");
-                        forwarded.add(HttpHeaders.SET_COOKIE, SessionCookies.expired().toString());
-                    }
-                    return ResponseEntity.status(upstreamResponse.getStatusCode())
-                            .headers(forwarded)
-                            .body(body);
-                });
+        HttpResponse<InputStream> upstream;
+        try {
+            // No request timeout: an SSE body is open-ended by design. The downstream emitter closes
+            // itself, and the servlet async timeout bounds the relay.
+            upstream = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+        } catch (IOException ex) {
+            throw new ResourceAccessException("I/O error opening stream: " + target, ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResourceAccessException("Interrupted opening stream: " + target, new IOException(ex));
+        }
 
-        if (!upstream.getStatusCode().is2xxSuccessful()) {
-            byte[] bytes = read(upstream.getBody()).getBytes(StandardCharsets.UTF_8);
-            return ResponseEntity.status(upstream.getStatusCode())
-                    .headers(upstream.getHeaders())
+
+        if (upstream.statusCode() < 200 || upstream.statusCode() >= 300) {
+            byte[] bytes = readAll(upstream.body());
+            HttpHeaders forwarded = new HttpHeaders();
+            if (upstream.statusCode() == 401 && isBrowserSession && authentication != null) {
+                SessionGuardFilter.invalidate(request);
+                forwarded.set("X-Auth-Reason", "upstream_unauthorized");
+                forwarded.add(HttpHeaders.SET_COOKIE, SessionCookies.expired().toString());
+            }
+            return ResponseEntity.status(upstream.statusCode())
+                    .headers(forwarded)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(output -> output.write(bytes));
         }
 
         StreamingResponseBody stream = output -> {
-            Resource body = upstream.getBody();
-            if (body == null) {
-                return;
-            }
-            try (InputStream input = body.getInputStream()) {
+            try (InputStream input = upstream.body()) {
                 byte[] buffer = new byte[4096];
                 int read;
                 while ((read = input.read(buffer)) >= 0) {
@@ -170,14 +184,15 @@ public class InstanceStreamProxyController {
                 .body(output -> output.write(bytes));
     }
 
-    private static String read(Resource resource) {
-        if (resource == null) {
-            return "";
+    /** @return the whole (small) error body, or an empty array when it cannot be read */
+    private static byte[] readAll(InputStream input) {
+        if (input == null) {
+            return new byte[0];
         }
-        try (InputStream input = resource.getInputStream()) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (Exception ex) {
-            return "";
+        try (input) {
+            return input.readAllBytes();
+        } catch (IOException ex) {
+            return new byte[0];
         }
     }
 }

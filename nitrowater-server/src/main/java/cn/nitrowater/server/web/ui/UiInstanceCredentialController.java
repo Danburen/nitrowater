@@ -49,8 +49,11 @@ public class UiInstanceCredentialController {
     /**
      * Lists only the caller's credentials; masked exactly like the admin view.
      *
+     * <p>Revoked keys are omitted unless {@code status=REVOKED} is asked for: destroying a key
+     * takes it out of the user's default list while the row stays available for the filter.</p>
+     *
      * @param keyword optional kid / prefix / remark substring
-     * @param status  optional lifecycle filter
+     * @param status  optional lifecycle filter; omitted hides revoked keys
      * @param page    zero-based page index
      * @param size    page size
      * @param auth    browser session

@@ -1,12 +1,15 @@
 package cn.nitrowater.server.service.instance;
 
 import cn.nitrowater.server.infra.entity.InstanceCredential;
+import cn.nitrowater.server.infra.entity.InstanceRegistry;
 import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
 import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.infra.repository.InstanceCredentialRepository;
+import cn.nitrowater.server.infra.repository.InstanceRegistryRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -25,7 +28,8 @@ import static org.mockito.Mockito.when;
 class InstanceCredentialServiceTest {
 
     private final InstanceCredentialRepository rows = mock(InstanceCredentialRepository.class);
-    private final InstanceCredentialService service = new InstanceCredentialService(rows);
+    private final InstanceRegistryRepository registry = mock(InstanceRegistryRepository.class);
+    private final InstanceCredentialService service = new InstanceCredentialService(rows, registry);
 
     @Test
     void issueStoresOnlyTheHashAndReturnsThePlaintextOnce() {
@@ -35,18 +39,19 @@ class InstanceCredentialServiceTest {
         InstanceCredentialService.IssuedCredential issued = service.issue("ops", 7L,
                 Set.of(TELEMETRY_WRITE, RPC_EXECUTE));
 
-        assertThat(issued.rawKey()).startsWith("nw_live_");
-        assertThat(issued.rawKey()).hasSize(8 + 43);
+        assertThat(issued.rawKey()).startsWith("nw_");
+        assertThat(issued.rawKey()).hasSize("nw_".length() + 43);
         assertThat(issued.credential().getKeyHash()).hasSize(64);
         assertThat(issued.credential().getKeyHash()).isNotEqualTo(issued.rawKey());
-        assertThat(issued.credential().getKeyPrefix()).isEqualTo("nw_live_" + issued.rawKey().substring(8, 12));
+        assertThat(issued.credential().getKeyPrefix()).isEqualTo(
+                "nw_" + issued.rawKey().substring("nw_".length(), "nw_".length() + 4));
         assertThat(issued.credential().getKeyLast4()).isEqualTo(issued.rawKey().substring(issued.rawKey().length() - 4));
         assertThat(issued.credential().getScopes()).isEqualTo("telemetry:write,rpc:execute");
         assertThat(issued.credential().getStatus()).isEqualTo(InstanceCredentialStatus.ACTIVE);
 
         ArgumentCaptor<InstanceCredential> saved = ArgumentCaptor.forClass(InstanceCredential.class);
         verify(rows).save(saved.capture());
-        assertThat(saved.getValue().getKeyHash()).doesNotContain("nw_live_");
+        assertThat(saved.getValue().getKeyHash()).doesNotContain("nw_");
     }
 
     @Test
@@ -56,7 +61,7 @@ class InstanceCredentialServiceTest {
         when(rows.findByKeyHash(row.getKeyHash())).thenReturn(Optional.of(row));
 
         assertThat(service.verify(issued.rawKey())).contains(row);
-        assertThat(service.verify("nw_live_wrong")).isEmpty();
+        assertThat(service.verify("nw_wrong")).isEmpty();
         assertThat(service.verify(null)).isEmpty();
         verify(rows, never()).findByKeyHash("");
 
@@ -72,7 +77,7 @@ class InstanceCredentialServiceTest {
         row.setKeyHash("0".repeat(64));
         when(rows.findByKeyHash("0".repeat(64))).thenReturn(Optional.of(row));
 
-        assertThat(service.verify("nw_live_somekey")).isEmpty();
+        assertThat(service.verify("nw_somekey")).isEmpty();
     }
 
     @Test
@@ -87,6 +92,24 @@ class InstanceCredentialServiceTest {
                 .isInstanceOf(InstanceException.class);
         assertThatThrownBy(() -> service.requireOwned(12L, 7L))
                 .isInstanceOf(InstanceException.class);
+    }
+
+    @Test
+    void revokeRetiresTheKeysInstances() {
+        InstanceCredential row = issue().credential();
+        row.setId(5L);
+        row.setKeyId("kid_x");
+        when(rows.findById(5L)).thenReturn(Optional.of(row));
+        InstanceRegistry instance = new InstanceRegistry();
+        instance.setKeyId("kid_x");
+        when(registry.findByKeyIdAndRemovedAtIsNullOrderByLastSeenAtDesc("kid_x"))
+                .thenReturn(List.of(instance));
+
+        service.revoke(5L);
+
+        assertThat(row.getStatus()).isEqualTo(InstanceCredentialStatus.REVOKED);
+        assertThat(instance.getRemovedAt()).isNotNull();
+        verify(registry).saveAll(List.of(instance));
     }
 
     private InstanceCredentialService.IssuedCredential issue() {

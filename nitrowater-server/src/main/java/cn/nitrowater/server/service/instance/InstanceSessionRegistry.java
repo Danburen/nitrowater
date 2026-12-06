@@ -1,6 +1,7 @@
 package cn.nitrowater.server.service.instance;
 
 import cn.nitrowater.server.infra.exception.InstanceException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.JsonNode;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * registry and credentials in MySQL survive; that keeps player/chat data out of NitroWater.</p>
  */
 @Component
+@Slf4j
 public final class InstanceSessionRegistry {
 
     private static final int REPLAY_LIMIT = 100;
@@ -285,6 +287,7 @@ public final class InstanceSessionRegistry {
                 emitter.send(SseEmitter.event().name(eventName).data(payload));
             } catch (Exception ex) {
                 emitters.remove(emitter);
+                log.debug("Instance {} fanout failed for {}", eventName, key.value(), ex);
             }
         }
     }

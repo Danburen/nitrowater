@@ -224,3 +224,104 @@ export async function myInstanceCommand(
 export function myInstanceStreamUrl(instanceId: string): string {
   return `/api/ui/stream?instanceId=${encodeURIComponent(instanceId)}`
 }
+
+/**
+ * Latest telemetry frame reported by V.
+ *
+ * <p>Every field is optional: the plugin owns this schema, and NitroWater only relays it. The ones
+ * listed here are the ones the console renders; anything else stays reachable through the index
+ * signature.</p>
+ */
+export interface InstanceLiveStatus {
+  onlinePlayers?: number
+  servers?: number
+  declaredServers?: number
+  channels?: number
+  broadcasts?: number
+  state?: string
+  [key: string]: unknown
+}
+
+/**
+ * One registry row joined with the in-memory session state.
+ *
+ * <p>Unlike {@link InstanceRegistryItem} this is not scoped to a credential, so it carries `keyId`
+ * instead of a credential id: a rename or removal still needs the credential id, which the console
+ * resolves through the credential list.</p>
+ */
+export interface InstanceOverviewItem {
+  instanceId: string
+  displayName: string
+  keyId: string
+  ownerUid: number | null
+  bootId: string | null
+  lastSeenAt: string | null
+  /** A V command stream is open right now. */
+  online: boolean
+  /** Browsers currently watching this instance. */
+  viewers: number
+  status: InstanceLiveStatus | null
+}
+
+/**
+ * @param q optional substring filter on display name / instance id / boot id
+ * @returns every live instance the caller may see, newest heartbeat first
+ */
+export async function myInstanceListOverview(q = ''): Promise<InstanceOverviewItem[]> {
+  const sp = new URLSearchParams()
+  if (q) sp.set('q', q)
+  const query = sp.toString()
+  return readJson<InstanceOverviewItem[]>(
+    await apiFetch(`/api/ui/instances${query ? `?${query}` : ''}`),
+  )
+}
+
+/** Deployment-wide instance counters; "active" is a heartbeat-based signal. */
+export interface InstanceOpsSummary {
+  integrationEnabled: boolean
+  days: number
+  credentials: number
+  activeCredentials: number
+  revokedCredentials: number
+  instances: number
+  liveInstances: number
+  activeInstances: number
+  activeUsers: number
+  commands: number
+  okCommands: number
+  errorCommands: number
+  timeoutCommands: number
+}
+
+/** One owner in the active-user report; mirrored display names may be absent. */
+export interface InstanceActiveUserRow {
+  uid: number
+  username: string | null
+  nickname: string | null
+  instanceCount: number
+  lastSeenAt: string | null
+}
+
+/** @returns platform-wide instance counters for the given window (days) */
+export async function fetchInstanceOpsSummary(days = 7): Promise<InstanceOpsSummary> {
+  return readJson<InstanceOpsSummary>(
+    await apiFetch(`/api/admin/instance-ops/summary?days=${days}`),
+  )
+}
+
+/** @returns one page of owners whose instances reported inside the window */
+export async function fetchInstanceActiveUsers(
+  days: number,
+  q: string,
+  page: number,
+  size: number,
+): Promise<Page<InstanceActiveUserRow>> {
+  const sp = new URLSearchParams()
+  sp.set('days', String(days))
+  if (q) sp.set('q', q)
+  sp.set('page', String(page))
+  sp.set('size', String(size))
+  return readJson<Page<InstanceActiveUserRow>>(
+    await apiFetch(`/api/admin/instance-ops/active-users?${sp.toString()}`),
+  )
+}

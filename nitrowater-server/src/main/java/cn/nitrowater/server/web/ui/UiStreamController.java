@@ -8,6 +8,8 @@ import cn.nitrowater.server.service.instance.InstanceRegistryService;
 import cn.nitrowater.server.service.instance.InstanceSessionRegistry;
 import cn.nitrowater.server.web.instance.InstanceIds;
 import cn.nitrowater.server.web.instance.InstanceSseSupport;
+import cn.nitrowater.server.web.sse.SseKeepAlive;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.core.Authentication;
@@ -26,6 +28,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Opening a viewer increments the instance's viewer count, which V learns on its next heartbeat
  * and uses to switch status reporting from 30s to 5s.</p>
+ *
+ * <p>The integration kill switch is enforced at the BFF edge as well; this check keeps a direct
+ * call to the resource server from opening a dead viewer stream when integration is off.</p>
  */
 @RestController
 @RequestMapping("/api/ui")
@@ -34,12 +39,15 @@ public class UiStreamController {
     private final InstanceRegistryService registries;
     private final InstanceSessionRegistry sessions;
     private final TaskScheduler scheduler;
+    private final boolean integrationEnabled;
 
     public UiStreamController(InstanceRegistryService registries, InstanceSessionRegistry sessions,
-            TaskScheduler scheduler) {
+            TaskScheduler scheduler,
+            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled) {
         this.registries = registries;
         this.sessions = sessions;
         this.scheduler = scheduler;
+        this.integrationEnabled = integrationEnabled;
     }
 
     /**
@@ -49,6 +57,9 @@ public class UiStreamController {
      */
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@RequestParam("instanceId") String instanceId, Authentication auth) {
+        if (!integrationEnabled) {
+            throw InstanceException.disabled("VeloChatX instance integration is disabled");
+        }
         long uid = CurrentUser.requireUid(auth);
         String id = InstanceIds.requireValid(instanceId);
         InstanceRegistry row = UiAccess.isAdmin(auth)
@@ -72,7 +83,7 @@ public class UiStreamController {
         emitter.onCompletion(cleanup);
         emitter.onError(error -> cleanup.run());
         emitter.onTimeout(cleanup);
-        ping.set(InstanceSseSupport.ping(scheduler, emitter, cleanup));
+        ping.set(SseKeepAlive.start(scheduler, emitter, cleanup));
         try {
             InstanceSessionRegistry.StatusSnapshot snapshot = sessions.snapshot(key);
             if (snapshot != null) {

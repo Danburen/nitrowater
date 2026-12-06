@@ -3,6 +3,7 @@ package cn.nitrowater.server.config;
 import cn.nitrowater.core.web.ApiResponseAccessDeniedHandler;
 import cn.nitrowater.core.web.ApiResponseAuthenticationEntryPoint;
 import cn.nitrowater.server.filter.InstanceApiKeyFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,7 +36,14 @@ public class InstanceSecurityConfig {
                         .authenticationEntryPoint(new ApiResponseAuthenticationEntryPoint())
                         .accessDeniedHandler(new ApiResponseAccessDeniedHandler()))
                 .addFilterBefore(apiKeyFilter, AnonymousAuthenticationFilter.class)
-                .authorizeHttpRequests(requests -> requests.anyRequest().hasRole("INSTANCE"));
+                // ASYNC / ERROR are continuations of an already-authenticated request. Without this,
+                // the command stream (SseEmitter) is re-authorized when its async dispatch runs at the
+                // end of its life: the api-key filter is a OncePerRequestFilter and skips async
+                // dispatches, so the chain sees no principal and answers 403 to an already-committed
+                // SSE response ("Unable to handle the Spring Security Exception ... already committed").
+                .authorizeHttpRequests(requests -> requests
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+                        .anyRequest().hasRole("INSTANCE"));
         return http.build();
     }
 

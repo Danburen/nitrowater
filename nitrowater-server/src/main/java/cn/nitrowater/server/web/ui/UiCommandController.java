@@ -4,6 +4,7 @@ import cn.nitrowater.core.infrastructure.security.CurrentUser;
 import cn.nitrowater.lib.api.ApiResponse;
 import cn.nitrowater.server.infra.entity.InstanceCredential;
 import cn.nitrowater.server.infra.entity.InstanceRegistry;
+import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.service.instance.InstanceCredentialService;
 import cn.nitrowater.server.service.instance.InstanceRegistryService;
 import cn.nitrowater.server.service.instance.MonitoringService;
@@ -11,6 +12,7 @@ import cn.nitrowater.server.web.dto.UiCommandReq;
 import cn.nitrowater.server.web.instance.InstanceIds;
 import cn.nitrowater.server.web.vo.UiCommandResp;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,12 +35,15 @@ public class UiCommandController {
     private final InstanceRegistryService registries;
     private final InstanceCredentialService credentials;
     private final MonitoringService monitoring;
+    private final boolean integrationEnabled;
 
     public UiCommandController(InstanceRegistryService registries, InstanceCredentialService credentials,
-            MonitoringService monitoring) {
+            MonitoringService monitoring,
+            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled) {
         this.registries = registries;
         this.credentials = credentials;
         this.monitoring = monitoring;
+        this.integrationEnabled = integrationEnabled;
     }
 
     /**
@@ -49,6 +54,9 @@ public class UiCommandController {
     @PostMapping("/commands")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ApiResponse<UiCommandResp> command(@Valid @RequestBody UiCommandReq request, Authentication auth) {
+        if (!integrationEnabled) {
+            throw InstanceException.disabled("VeloChatX instance integration is disabled");
+        }
         long uid = CurrentUser.requireUid(auth);
         String instanceId = InstanceIds.requireValid(request.instanceId());
         InstanceRegistry row = UiAccess.isAdmin(auth)

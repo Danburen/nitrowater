@@ -94,13 +94,30 @@ ban-words:
 
 ## 7. 子服显示名 `server-display`
 
-键名必须与 Velocity 的 `velocity.toml` 中 `[servers]` 的键一一对应：
+默认与 Velocity 的 `velocity.toml` 对齐：`lobby` / `factions` / `minigames` 三个子服，首次登录进 `lobby`，并按 forced-hosts 分流：
 
 ```toml
 [servers]
-lobby = "127.0.0.1:25565"
-server1 = "127.0.0.1:25566"
-server2 = "127.0.0.1:25567"
+lobby = "127.0.0.1:15564"
+factions = "127.0.0.1:15565"
+minigames = "127.0.0.1:30068"
+
+# In what order we should try servers when a player logs in or is kicked from a server.
+try = [
+    "lobby"
+]
+
+[forced-hosts]
+# Configure your forced hosts here.
+"lobby.example.com" = [
+    "lobby"
+]
+"factions.example.com" = [
+    "factions"
+]
+"minigames.example.com" = [
+    "minigames"
+]
 ```
 
 ```yaml
@@ -109,8 +126,8 @@ server-display:
   proxy: "[§5代理服§r]"
   display:
     lobby: "[§d大厅服§r]"
-    server1: "[§3小游戏服§r]"
-    server2: "[§2生存服§r]"
+    factions: "[§c阵营服§r]"
+    minigames: "[§3小游戏服§r]"
 ```
 
 - 插件会把 Velocity 的子服 key 翻译为这里的显示名，供 `{server}` / `{proxy}` 使用。
@@ -119,34 +136,37 @@ server-display:
 
 ## 8. 频道（分区聊天）`channels`
 
+默认按三个子服各建一个独立频道，`global: false` 表示频道之间隔离：
+
 ```yaml
 channels:
-  global: true
+  global: false
   channel-list:
-    login:
-      display: "[§6登录频道§r]"
+    lobby:
+      display: "[§d大厅频道§r]"
       welcome:
         enable: true
-        message: "欢迎加入登录频道"
+        message: "欢迎加入大厅频道"
       servers:
         - lobby
-    games:
-      display: "[§6小游戏频道§r]"
+    factions:
+      display: "[§c阵营频道§r]"
+      welcome:
+        enable: true
+        message: "欢迎加入阵营频道"
+      servers:
+        - factions
+    minigames:
+      display: "[§3小游戏频道§r]"
       welcome:
         enable: true
         message: "欢迎加入小游戏频道"
       servers:
-        - server1
-    survive:
-      display: "[§6生存频道§r]"
-      welcome:
-        enable: true
-        message: "欢迎加入生存频道"
-      servers:
-        - server2
+        - minigames
 ```
 
 - `global: true`：所有频道互通（不隔离）；`false`：频道之间隔离，其他频道的消息不会传入。
+- 默认 `false` 时，`lobby` / `factions` / `minigames` 各自独立：玩家只收到所在子服对应频道的跨服消息。
 - `servers`：该频道包含的子服 key（对应 Velocity `[servers]`）。
 - 一个频道可包含多个子服；一个子服也可以属于多个频道。插件按子服的**交集**决定转发范围。
 - 频道隔离**不影响跨服私聊和提及**。

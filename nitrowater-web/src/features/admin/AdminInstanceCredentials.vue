@@ -355,6 +355,7 @@ onMounted(() => {
           prop="keyId"
           label="kid"
           min-width="150"
+          show-overflow-tooltip
         />
         <el-table-column
           label="凭据"

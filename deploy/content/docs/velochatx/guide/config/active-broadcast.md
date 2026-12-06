@@ -53,19 +53,18 @@ locale:
         - "服务器正在§a搭建§r中，更多精彩内容即将呈现。"
         - "§6欢迎§r加入服务器官方群"
       channel-list:
-        - login
+        - lobby
       server-list:
         - lobby
     example2:
       enable: false
       prefix: "[§a服务器娘§r] §8:§r"
       message-list:
-        - "§b新手村§r已开启，来吧！新玩家，开始您的冒险吧！"
+        - "§b小游戏服§r已开启，来吧！新玩家，开始您的冒险吧！"
       channel-list:
-        - lobby
-        - games
+        - minigames
       server-list:
-        - server1
+        - minigames
 ```
 
 - `broadcast-list.<name>`：一组区服广播的命名空间。

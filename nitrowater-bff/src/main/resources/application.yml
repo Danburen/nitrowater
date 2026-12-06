@@ -116,6 +116,13 @@ spring:
 
 # -------- 业务资源服务（RS）--------
 app:
+  # VeloChatX instance integration kill switch. Kept in sync with the server's value so the BFF
+  # can reject plugin traffic before forwarding it (and before opening an SSE upstream call).
+  # Defaults to on, like the server: a local jar must not swallow every plugin heartbeat with
+  # 503 instance_integration_disabled. Production stays OFF because deploy/docker passes
+  # INSTANCE_INTEGRATION_ENABLED explicitly (${INSTANCE_INTEGRATION_ENABLED:-false}).
+  instance:
+    integration-enabled: ${INSTANCE_INTEGRATION_ENABLED:true}
   rs:
     base-url: ${RS_BASE_URL:http://localhost:8081}
   # 统一资源服务（/api/resource/** 与 /api/public/resource/** 路由到这里）

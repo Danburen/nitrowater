@@ -38,8 +38,8 @@ VeloChatX 提供一组内置占位符，用于聊天格式、TabList、广播与
 示例：
 
 ```text
-{login_channel_online}   -> 登录频道的在线人数
-{survive_server_online}  -> 生存服的在线人数
+{lobby_channel_online}      -> 大厅频道的在线人数
+{minigames_server_online}   -> 小游戏服的在线人数
 ```
 
 ## 5. 使用要点

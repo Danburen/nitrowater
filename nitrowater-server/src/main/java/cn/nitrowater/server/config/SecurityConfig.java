@@ -1,5 +1,6 @@
 package cn.nitrowater.server.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,6 +59,14 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
+                        // ASYNC / ERROR are continuations of a request that was already authorized on
+                        // its initial dispatch. Spring Security 7 re-checks every dispatch type by
+                        // default and the api-key / Bearer filters skip async dispatches, so an SSE
+                        // response that is already committed (200 + first frame written) would be
+                        // denied at the end of its life: "Unable to handle the Spring Security
+                        // Exception because the response is already committed". Permitting these two
+                        // dispatch types keeps the initial authorization as the only gate.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/public/**", "/docs/**", "/error").permitAll()
                         // Every admin surface lives under /api/admin/**; enforcing the role here
                         // means a new admin controller cannot be exposed by forgetting @PreAuthorize

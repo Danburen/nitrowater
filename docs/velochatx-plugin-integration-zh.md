@@ -15,7 +15,7 @@
 
 **三条铁律：**
 
-1. **key 只定用户，不绑机器**：`nw_live_` + 32 字节 base64url（43 字符）。N 只存 SHA-256 hash，明文只在签发时出现一次。
+1. **key 只定用户，不绑机器**：`nw_` + 32 字节 base64url（43 字符）。N 只存 SHA-256 hash，明文只在签发时出现一次。
 2. **实例身份 = `(key_id, instanceId)`**：`instanceId` 是 V 自己生成的 UUID，持久存在本地 H2；同一把 key 最多挂 **3 台** V。
 3. **V 不做认证**：只做被动持有者——出站原样带 `Authorization: Bearer <key>`，不解析 scope、不查用户角色、不签发/轮换 key。
 
@@ -67,8 +67,8 @@
 
 ### 步骤 2：CLI — `vcx remote set <key>`
 
-1. 校验前缀 `nw_live_` + 43 字符 base64url；格式不符直接报错，不发网络请求。
-2. 用插件本地keystore 的密钥做 AES-GCM 加密后写入 `key_cipher`；日志/异常只输出 `nw_live_****<last4>`。
+1. 校验前缀 `nw_` + 43 字符 base64url；格式不符直接报错，不发网络请求。
+2. 用插件本地keystore 的密钥做 AES-GCM 加密后写入 `key_cipher`；日志/异常只输出 `nw_****<last4>`。
 3. `vcx remote set` 只改 key，**不清空 `instance_id`**——这是“轮换 key 后身份不漂移”的关键。
 4. 建议补 `vcx remote status`：展示脱敏 key、instanceId、displayName、最近一次连接状态。
 
@@ -131,7 +131,7 @@ POST /api/public/instance/status
 ```http
 GET /api/public/instance/commands/stream?instanceId=<UUID>
 Accept: text/event-stream
-Authorization: Bearer nw_live_<43>
+Authorization: Bearer nw_<43>
 Last-Event-ID: <上一次收到的 id>     # 重连时带
 ```
 
@@ -218,7 +218,10 @@ POST /api/public/instance/commands/{commandId}/result
 | `instance_rate_limited` | 429 | 上报过快 | 退避；心跳 ≥5s、status ≥1s |
 | `instance_bad_protocol` | 400 | UUID 格式错 / 缺字段 / status >2KB | 修正载荷，告警一次 |
 | `instance_offline` | 503 | 目标实例无活 SSE（下发侧错误） | 插件通常收不到；记录即可 |
+| `instance_integration_disabled` | 503 | N 侧部署关闭了实例集成（`INSTANCE_INTEGRATION_ENABLED=false`，默认） | **停止全部出站并长退避（≥10 分钟）**；不要执行 409 的“换 UUID”恢复，也不要清 key |
 | `not_found` | 404 | 实例未注册 / 凭据不存在 | 重新心跳注册；持续出现则告警 |
+
+> 管理端「实例运营」页只展示开关状态与基于现有表的统计（窗口内活跃实例/用户、命令计数），不在运行时改开关。
 
 ---
 

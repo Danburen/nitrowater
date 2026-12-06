@@ -23,6 +23,25 @@
 
 三份共享 `nitrowater-net`，启动顺序 `infra → account → app`。
 
+## SSE / 长连接
+
+门户的实时面（实例状态与命令回执、AI 回答）全部是 SSE，公网 nginx 是它们的必经一跳：
+
+- `deploy/docker/nginx-proxy-client-body.conf` 在 **http 上下文**关掉 `proxy_buffering`，并把
+  `proxy_read_timeout` 提到 3600s。nginx 默认"先收完再发"，不关这一层，应用侧刷得再勤也会被攒住。
+- 上传**不开** `proxy_request_buffering off`：让边缘先把请求体收完再转给 BFF，慢客户端不会占住 BFF 线程。
+- 应用侧心跳 20s（`SseKeepAlive`），emitter 150–180s 关闭；代理侧超时必须大于心跳间隔。
+- 改完配置重建边缘：`docker compose --env-file deploy/docker/.env -f deploy/docker/docker-compose.infra.yml --profile edge up -d --force-recreate nginx-proxy`。
+- 若以后在前面再加 CDN，同样要"不缓冲、不压缩、不缓存"三件事，否则会退回批量到达。
+
+验证"逐帧到达"（只看 200 不够，要看时间轴）：
+
+```bash
+curl -N -H "Authorization: Bearer <api-key>" -H "Accept: text/event-stream" \
+  "https://<WEB_DOMAIN>/api/public/instance/commands/stream?instanceId=<uuid>"
+# 期望：先 ":connected"，之后每 20s 一条 ":ping"，状态帧随上报节奏陆续出现
+```
+
 ## 发版
 
 ```bash

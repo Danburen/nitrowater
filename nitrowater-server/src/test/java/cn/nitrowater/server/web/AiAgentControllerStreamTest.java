@@ -12,6 +12,7 @@ import cn.nitrowater.server.service.ai.model.agent.AiAgentService;
 import cn.nitrowater.server.config.ai.AiProperties;
 import cn.nitrowater.server.web.dto.AiAgentReq;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.security.Principal;
@@ -41,7 +42,8 @@ class AiAgentControllerStreamTest {
     private final AiCompactService compactor = mock(AiCompactService.class);
     private final AgentTurnService turns = new AgentTurnService(agentService, conversations, moderation,
             skills, adminSettings, compactor, properties, "test-model", false);
-    private final AiAgentController controller = new AiAgentController(turns);
+    private final AiAgentController controller =
+            new AiAgentController(turns, mock(TaskScheduler.class));
 
     @Test
     void streamSchedulesContextAssemblyOffTheRequestThread() throws Exception {

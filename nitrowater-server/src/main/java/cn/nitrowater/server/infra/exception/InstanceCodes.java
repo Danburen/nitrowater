@@ -15,6 +15,8 @@ public final class InstanceCodes {
     public static final String CONFLICT = "instance_conflict";
     public static final String RATE_LIMITED = "instance_rate_limited";
     public static final String OFFLINE = "instance_offline";
+    /** Instance integration is switched off by deployment configuration (503). */
+    public static final String DISABLED = "instance_integration_disabled";
 
     private InstanceCodes() {
     }

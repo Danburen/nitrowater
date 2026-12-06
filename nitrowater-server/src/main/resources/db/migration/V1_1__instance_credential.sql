@@ -15,7 +15,7 @@ CREATE TABLE instance_credential (
   id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   key_id       VARCHAR(64)  NOT NULL                          COMMENT 'kid, display id',
   key_hash     CHAR(64)     NOT NULL                          COMMENT 'SHA-256(api-key) hex, auth lookup key',
-  key_prefix   VARCHAR(16)  NOT NULL                          COMMENT 'nw_live_ + first 4 plaintext chars, for display/debug',
+  key_prefix   VARCHAR(16)  NOT NULL                          COMMENT 'nw_ + first 4 plaintext chars, for display/debug',
   key_last4    VARCHAR(8)   NOT NULL                          COMMENT 'last 4 plaintext chars',
   scopes       VARCHAR(256) NOT NULL DEFAULT 'telemetry:write,rpc:execute' COMMENT 'comma separated scope codes',
   status       TINYINT UNSIGNED NOT NULL DEFAULT 0            COMMENT '0=ACTIVE 1=ROTATED 2=REVOKED',

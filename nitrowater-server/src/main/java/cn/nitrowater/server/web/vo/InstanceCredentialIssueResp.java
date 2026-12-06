@@ -6,7 +6,7 @@ import cn.nitrowater.server.service.instance.InstanceCredentialService.IssuedCre
  * The one-time issuance result: the masked credential plus the plaintext key, shown only once.
  *
  * @param credential masked credential view
- * @param apiKey     full plaintext key ({@code nw_live_...}) — never persisted, shown only in this response
+ * @param apiKey     full plaintext key ({@code nw_...}) — never persisted, shown only in this response
  */
 public record InstanceCredentialIssueResp(
         InstanceCredentialResp credential,

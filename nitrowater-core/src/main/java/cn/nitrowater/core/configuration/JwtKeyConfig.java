@@ -41,21 +41,21 @@ public class JwtKeyConfig {
         log.info("JWT Private Key loaded from: {}", privateKeyContent);
     }
 
-    @Bean
-    public PrivateKey getSigningKey() throws Exception {
-        String privateKey = extraKeyContent(privateKeyContent);
-        byte[] keyBytes = Base64.getDecoder().decode(privateKey);
-        PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(keyBytes);
-        return KeyFactory.getInstance("RSA").generatePrivate(keySpec);
-    }
+        @Bean
+        public PrivateKey getSigningKey() throws Exception {
+            String privateKey = extraKeyContent(privateKeyContent);
+            byte[] keyBytes = Base64.getDecoder().decode(privateKey);
+            PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(keyBytes);
+            return KeyFactory.getInstance("RSA").generatePrivate(keySpec);
+        }
 
-    @Bean
-    public PublicKey getVerificationKey() throws Exception {
-        String publicKey = extraKeyContent(publicKeyContent);
-        byte[] keyBytes = Base64.getDecoder().decode(publicKey);
-        X509EncodedKeySpec keySpec = new X509EncodedKeySpec(keyBytes);
-        return KeyFactory.getInstance("RSA").generatePublic(keySpec);
-    }
+        @Bean
+        public PublicKey getVerificationKey() throws Exception {
+            String publicKey = extraKeyContent(publicKeyContent);
+            byte[] keyBytes = Base64.getDecoder().decode(publicKey);
+            X509EncodedKeySpec keySpec = new X509EncodedKeySpec(keyBytes);
+            return KeyFactory.getInstance("RSA").generatePublic(keySpec);
+        }
 
     private String extraKeyContent(Resource originalPemKeyContent) throws IOException {
         String content = new String(originalPemKeyContent.getInputStream().readAllBytes());

@@ -39,7 +39,7 @@ Base URL：`https://n.example.com/api/public/instance`
 | GET | `/api/public/instance/commands/stream?instanceId=<UUID>` | **SSE 常驻**；`Last-Event-ID` 重放；`instanceId` 必填（一把 key 可挂 3 台） | `text/event-stream`（不包裹） |
 | POST | `/api/public/instance/commands/{id}/result` | 命令结果回传 | `ApiResponse<ResultAck>` |
 
-请求头统一 `Authorization: Bearer nw_live_<43字符>`。SSE 连接建立时认证一次，后续事件不再逐条鉴权。
+请求头统一 `Authorization: Bearer nw_<43字符>`。SSE 连接建立时认证一次，后续事件不再逐条鉴权。
 
 `HeartbeatReq.data`（请求体，关键字段）：
 
@@ -235,7 +235,7 @@ SecurityFilterChain instanceChain(HttpSecurity http, InstanceApiKeyFilter apiKey
 
 **key 校验与缓存**：
 
-- 生成：`nw_live_` + 32 字节随机（base64url，43 字符），服务端只存 `key_hash = SHA-256(key)`。
+- 生成：`nw_` + 32 字节随机（base64url，43 字符），服务端只存 `key_hash = SHA-256(key)`。
 - 校验：常量时间比较；先查本地 Caffeine（或 Redis `nitrowater:cache:instance-key:<hash前16位>`，TTL 60s），
   未命中再查库并回填。100 实例心跳 3.3 rps + status 20 rps 不算高，缓存主要削峰。
 - 吊销：删缓存 + 置 `status=REVOKED`；`vcx remote set` 轮换时旧 key 保留一个宽限期（仅允许上报）。
@@ -424,7 +424,7 @@ CREATE TABLE instance_credential (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   key_id        VARCHAR(64)  NOT NULL COMMENT 'kid，展示用',
   key_hash      CHAR(64)     NOT NULL COMMENT 'SHA-256(api-key)，鉴权索引用',
-  key_prefix    VARCHAR(16)  NOT NULL COMMENT 'nw_live_ + 前4位，展示/排错',
+  key_prefix    VARCHAR(16)  NOT NULL COMMENT 'nw_ + 前4位，展示/排错',
   key_last4     VARCHAR(8)   NOT NULL,
   scopes        VARCHAR(256) NOT NULL COMMENT '逗号分隔：telemetry:write,rpc:execute',
   status        TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0=ACTIVE 1=ROTATED 2=REVOKED',

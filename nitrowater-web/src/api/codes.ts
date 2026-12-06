@@ -76,6 +76,8 @@ export const ResponseCode = {
   InstanceRateLimited: 'instance_rate_limited',
   /** VeloChatX target instance has no live command stream (503). */
   InstanceOffline: 'instance_offline',
+  /** The deployment switched instance integration off (503). */
+  InstanceIntegrationDisabled: 'instance_integration_disabled',
 } as const
 
 /** Union of every known response code. */

@@ -29,8 +29,31 @@ const router = createRouter({
     },
     // Standalone code runner: login is enforced inside the view (full-page BFF SSO redirect).
     { path: '/runner', name: 'runner', component: () => import('../features/runner/RunnerView.vue') },
-    // Self-service VeloChatX credentials: every signed-in user may bind their own machines here.
-    { path: '/my-instances', name: 'my-instances', component: () => import('../features/instances/MyInstances.vue') },
+    // Self-service VeloChatX console: one shell with a sidebar, three routed panels. Keeping the
+    // panels as routes (not tabs) makes `/my-instances/terminal?instance=<uuid>` linkable and keeps
+    // the back button meaningful when a key row jumps to the machine list.
+    {
+      path: '/my-instances',
+      component: () => import('../features/instances/MyInstances.vue'),
+      children: [
+        { path: '', redirect: '/my-instances/keys' },
+        {
+          path: 'keys',
+          name: 'my-instance-keys',
+          component: () => import('../features/instances/InstanceKeysPanel.vue'),
+        },
+        {
+          path: 'instances',
+          name: 'my-instance-machines',
+          component: () => import('../features/instances/InstanceListPanel.vue'),
+        },
+        {
+          path: 'terminal',
+          name: 'my-instance-terminal',
+          component: () => import('../features/instances/InstanceTerminal.vue'),
+        },
+      ],
+    },
     { path: '/about', name: 'about', component: () => import('../views/AboutView.vue') },
     // Public legal texts (privacy policy / terms), rendered on the portal origin. The SSO pages
     // render the same files at /legal/* on the account origin.
@@ -47,6 +70,7 @@ const router = createRouter({
       { path: 'plugins', name: 'admin-plugins', component: () => import('../features/admin/AdminPlugins.vue') },
       { path: 'resources', name: 'admin-resources', component: () => import('../features/admin/AdminResources.vue') },
       { path: 'instances', name: 'admin-instances', component: () => import('../features/admin/AdminInstanceCredentials.vue') },
+      { path: 'instance-ops', name: 'admin-instance-ops', component: () => import('../features/admin/AdminInstanceOps.vue') },
       { path: 'ai', redirect: '/admin/ai/settings' },
       { path: 'ai/settings', name: 'admin-ai-settings', component: () => import('../features/admin/ai/AdminAiSettingsPage.vue') },
       { path: 'ai/usage', name: 'admin-ai-usage', component: () => import('../features/admin/ai/AdminAiUsagePage.vue') },

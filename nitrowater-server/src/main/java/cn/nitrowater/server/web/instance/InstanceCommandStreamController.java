@@ -8,6 +8,7 @@ import cn.nitrowater.server.service.instance.InstanceRegistryService;
 import cn.nitrowater.server.service.instance.InstanceSessionRegistry;
 import cn.nitrowater.server.service.instance.InstanceSessionRegistry.CommandFrame;
 import cn.nitrowater.server.service.instance.InstanceSessionRegistry.InstanceStream;
+import cn.nitrowater.server.web.sse.SseKeepAlive;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -82,7 +83,7 @@ public class InstanceCommandStreamController {
         emitter.onCompletion(cleanup);
         emitter.onError(error -> cleanup.run());
         emitter.onTimeout(cleanup);
-        ping.set(InstanceSseSupport.ping(scheduler, emitter, cleanup));
+        ping.set(SseKeepAlive.start(scheduler, emitter, cleanup));
         try {
             emitter.send(SseEmitter.event().comment("connected"));
             for (CommandFrame frame : sessions.replay(key, InstanceSseSupport.lastEventId(lastEventId))) {

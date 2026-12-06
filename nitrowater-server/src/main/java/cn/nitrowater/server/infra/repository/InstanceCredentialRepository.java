@@ -1,6 +1,7 @@
 package cn.nitrowater.server.infra.repository;
 
 import cn.nitrowater.server.infra.entity.InstanceCredential;
+import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -27,4 +28,10 @@ public interface InstanceCredentialRepository
      * @return whether a credential with that kid already exists
      */
     boolean existsByKeyId(String keyId);
+
+    /**
+     * @param status lifecycle status
+     * @return number of credentials currently in this status
+     */
+    long countByStatus(InstanceCredentialStatus status);
 }

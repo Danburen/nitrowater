@@ -5,6 +5,7 @@ import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
 import cn.nitrowater.server.infra.enums.InstanceScope;
 import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.infra.repository.InstanceCredentialRepository;
+import cn.nitrowater.server.infra.repository.InstanceRegistryRepository;
 import cn.nitrowater.server.infra.specification.InstanceCredentialSpec;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,19 +38,22 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class InstanceCredentialService {
 
-    private static final String KEY_PREFIX_TEXT = "nw_live_";
+    private static final String KEY_PREFIX_TEXT = "nw_";
     private static final int KEY_RANDOM_BYTES = 32;
     private static final int MAX_PAGE_SIZE = 100;
 
     private static final long LAST_USED_WRITE_INTERVAL_MS = 60_000L;
 
     private final InstanceCredentialRepository credentials;
+    private final InstanceRegistryRepository registry;
     private final SecureRandom random = new SecureRandom();
     /** Throttles the bookkeeping write so a 30s heartbeat does not mean a DB update every 30s. */
     private final ConcurrentHashMap<Long, Instant> lastUsedWrites = new ConcurrentHashMap<>();
 
-    public InstanceCredentialService(InstanceCredentialRepository credentials) {
+    public InstanceCredentialService(InstanceCredentialRepository credentials,
+            InstanceRegistryRepository registry) {
         this.credentials = credentials;
+        this.registry = registry;
     }
 
     /**
@@ -104,6 +108,11 @@ public class InstanceCredentialService {
      * Revokes a credential. Revocation is immediate for command execution and takes effect on the
      * next heartbeat for reporting (the api-key cache is invalidated with the status change).
      *
+     * <p>The key's live instances are retired with it. Identity is {@code (key_id, instance_id)},
+     * so a rotated key would otherwise leave the old rows behind and the same V UUID would look
+     * bound to two keys — every admin lookup then answers {@code 409 instance_conflict} and the
+     * console can neither open a viewer stream nor dispatch a command.</p>
+     *
      * @param id credential primary key
      * @return the updated credential
      */
@@ -112,7 +121,24 @@ public class InstanceCredentialService {
         InstanceCredential credential = require(id);
         credential.setStatus(InstanceCredentialStatus.REVOKED);
         credential.setRevokedAt(Instant.now());
-        return credentials.save(credential);
+        InstanceCredential saved = credentials.save(credential);
+        retireInstances(saved.getKeyId());
+        return saved;
+    }
+
+    /**
+     * Soft-deletes every live instance bound to a key, releasing its slot while keeping history.
+     *
+     * @param keyId credential kid
+     */
+    private void retireInstances(String keyId) {
+        var live = registry.findByKeyIdAndRemovedAtIsNullOrderByLastSeenAtDesc(keyId);
+        if (live.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        live.forEach(row -> row.setRemovedAt(now));
+        registry.saveAll(live);
     }
 
     /**
@@ -133,9 +159,12 @@ public class InstanceCredentialService {
      * Self-service counterpart of {@link #list(String, InstanceCredentialStatus, int, int)}: the
      * owner filter is mandatory so a caller can never enumerate somebody else's credentials.
      *
+     * <p>Revoked keys are hidden unless {@code status} is {@link InstanceCredentialStatus#REVOKED}
+     * (or another explicit value): destroying a key removes it from the user's default view.</p>
+     *
      * @param ownerUid logical owner uid from the browser session
      * @param keyword  optional kid / prefix / remark substring
-     * @param status   optional lifecycle filter
+     * @param status   optional lifecycle filter; {@code null} hides revoked keys
      * @param page     zero-based page index
      * @param size     page size
      * @return one page of the caller's credentials
@@ -217,7 +246,7 @@ public class InstanceCredentialService {
         return credential;
     }
 
-    /** @return {@code nw_live_} + 32 random bytes encoded as unpadded base64url (43 chars) */
+    /** @return {@code nw_} + 32 random bytes encoded as unpadded base64url (43 chars) */
     private String generateRawKey() {
         byte[] bytes = new byte[KEY_RANDOM_BYTES];
         random.nextBytes(bytes);

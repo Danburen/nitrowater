@@ -1,5 +1,6 @@
 package cn.nitrowater.bff.config;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,6 +84,11 @@ public class SecurityConfig {
 
         http
                 .authorizeHttpRequests(a -> a
+                        // ASYNC / ERROR are continuations of an already-authorized request. The SSE
+                        // relays (/api/ui/stream, /api/public/instance/commands/stream) end through
+                        // an async dispatch where the session is no longer present; without this the
+                        // finished stream would be denied after its response was committed.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         // Anonymous public endpoints are reachable without a session. Abuse is
                         // bounded downstream, not here: the business service rate-limits its
                         // sandbox/AI paths, and the resource service applies @RateLimit per client

@@ -209,6 +209,13 @@ function Start-ModuleJar([string]$Module, [int]$Port, [switch]$NoWait, [switch]$
     # Secrets have no built-in defaults in application.yml: inject the dev values here (account and
     # the BFF must share BFF_CLIENT_SECRET).
     if ($Module -eq 'nitrowater-account' -or $Module -eq 'nitrowater-bff') { $env:BFF_CLIENT_SECRET = $BffClientSecret }
+    # VeloChatX instance integration kill switch. The BFF default is OFF (prod-safe; deploy/docker
+    # passes the value explicitly) and the server default is ON, so without this a local start makes
+    # the BFF answer every plugin heartbeat with 503 instance_integration_disabled. Keep both sides
+    # on the same value; an explicitly exported variable wins.
+    if ($Module -eq 'nitrowater-server' -or $Module -eq 'nitrowater-bff') {
+        if (-not $env:INSTANCE_INTEGRATION_ENABLED) { $env:INSTANCE_INTEGRATION_ENABLED = 'true' }
+    }
     if ($Module -eq 'nitrowater-resource') {
         $env:RESOURCE_BACKEND = 'local'
         $env:RESOURCE_LOCAL_PATH = $ResourceLocalPath

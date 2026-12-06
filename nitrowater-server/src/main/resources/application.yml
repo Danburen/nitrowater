@@ -134,6 +134,13 @@ spring:
 # audiences：允许消费的 aud 列表，逗号分隔。必须与 AS 的
 # app.oidc.access-token-audiences 对齐（AS 会额外保留 client_id）。
 app:
+  # -------- VeloChatX instance integration: global kill switch --------
+  # false blocks every V -> N endpoint at the server filter and at the BFF proxy, so a deployment
+  # can stop plugin traffic without a database change or redeploy of data. Both sides default to
+  # true (the BFF must agree, or it answers 503 before forwarding anything); production stays OFF
+  # because deploy/docker passes INSTANCE_INTEGRATION_ENABLED explicitly.
+  instance:
+    integration-enabled: ${INSTANCE_INTEGRATION_ENABLED:true}
   # -------- ifdian OpenAPI: public sponsor ("鸣谢") list on the About page --------
   # Credentials come from the environment. Unknown/blank means the endpoint serves an empty page
   # instead of calling upstream. The token signs requests only and is never sent over the wire.

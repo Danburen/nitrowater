@@ -2,10 +2,13 @@ package cn.nitrowater.bff.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +19,7 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
 
@@ -25,23 +29,33 @@ import java.util.Locale;
  * <p>Unlike the generic {@code /api/**} proxy this path has no browser session: the api-key header is
  * forwarded verbatim and no access token is minted. 409/403 envelopes must pass through untouched
  * because the plugin branches on their {@code code}.</p>
+ *
+ * <p>When integration is switched off the request is rejected here, before any upstream call, with
+ * the same envelope the resource server would have produced.</p>
  */
 @RestController
 @RequestMapping("/api/public/instance")
 public class InstanceProxyController {
 
+    private static final String DISABLED_JSON =
+            "{\"success\":false,\"code\":\"instance_integration_disabled\","
+                    + "\"message\":\"VeloChatX instance integration is disabled\",\"data\":null}";
+
     private final RestClient serverRestClient;
+    private final boolean integrationEnabled;
 
     public InstanceProxyController(
             @Value("${app.rs.base-url}") String rsBaseUrl,
             @Value("${app.api.connect-timeout-ms:3000}") long connectTimeoutMs,
-            @Value("${app.api.read-timeout-ms:45000}") long readTimeoutMs) {
+            @Value("${app.api.read-timeout-ms:45000}") long readTimeoutMs,
+            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
         this.serverRestClient = RestClient.builder().baseUrl(rsBaseUrl).requestFactory(requestFactory).build();
+        this.integrationEnabled = integrationEnabled;
     }
 
     /**
@@ -51,6 +65,11 @@ public class InstanceProxyController {
      */
     @RequestMapping("/**")
     public ResponseEntity<Resource> proxy(HttpServletRequest request) throws IOException {
+        if (!integrationEnabled) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new ByteArrayResource(DISABLED_JSON.getBytes(StandardCharsets.UTF_8)));
+        }
         String path = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
         if (path == null || path.isBlank()) {
             path = request.getRequestURI();

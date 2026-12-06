@@ -39,7 +39,7 @@ public class InstanceCredential {
     @Column(name = "key_hash", nullable = false, length = 64)
     private String keyHash;
 
-    /** {@code nw_live_} plus the first 4 plaintext chars — display/debug only. */
+    /** {@code nw_} plus the first 4 plaintext chars — display/debug only. */
     @Column(name = "key_prefix", nullable = false, length = 16)
     private String keyPrefix;
 

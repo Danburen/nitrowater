@@ -2,15 +2,60 @@ plugins {
     id 'java-library'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.vanniktech.maven.publish' version '0.37.0'
+    id 'signing'
 }
 
 group = 'cn.nitrowater'
-version = '1.0.0'
+version = '0.0.1-SNAPSHOT'
 description = 'nitrowater-lib'
 
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+mavenPublishing {
+    publishToMavenCentral()
+    signAllPublications()
+    pom {
+        name = "lib"
+        description = "useful shared library for nitrowater applications"
+        url = "https://github.com/Danburen/nitrowater/tree/main/nitrowater-lib"
+        licenses {
+            license {
+                name = 'The Apache License, Version 2.0'
+                url = 'http://www.apache.org/licenses/LICENSE-2.0.txt'
+            }
+        }
+        developers {
+            developer {
+                id = 'Danburen'
+                name = 'Cong Huang'
+                email = '2964361672@qq.com'
+            }
+        }
+        scm {
+            connection = 'scm:git:https://github.com/Danburen/nitrowater.git'
+            developerConnection = 'scm:git:git@github.com:Danburen/nitrowater.git'
+            url = 'https://github.com/Danburen/nitrowater/tree/main/nitrowater-lib'
+        }
+    }
+}
+
+signing {
+    def keyFile = findProperty('signing.keyFile')
+    def keyId = findProperty('signing.keyId')
+    def keyPass = findProperty('signing.password')
+    if (keyFile && keyId && keyPass) {
+        def f = file(keyFile)
+        if (f.exists()) {
+            useInMemoryPgpKeys(keyId, f.text, keyPass)
+            logger.info("Signing enabled for ${project.name} with keyId ${keyId}")
+        } else {
+            logger.warn("Missing key file: ${f.absolutePath}")
+        }
     }
 }
 
@@ -44,6 +89,15 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+// Published API docs: keep UTF-8 output and do not require a comment on every enum constant
+// (the response-code enums are intentionally self-describing tables).
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.addBooleanOption('Xdoclint:all,-missing', true)
 }
 
 // 纯库：无主类 → 关 bootJar，产出普通 jar（与 nitrowater-core 一致）

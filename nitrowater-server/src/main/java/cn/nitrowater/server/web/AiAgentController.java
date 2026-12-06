@@ -7,10 +7,12 @@ import cn.nitrowater.server.service.ai.agent.AgentTurnService;
 import cn.nitrowater.server.service.ai.model.agent.AgentEventSink;
 import cn.nitrowater.server.service.ai.model.agent.AgentStreamHandle;
 import cn.nitrowater.server.web.dto.AiAgentReq;
+import cn.nitrowater.server.web.sse.SseKeepAlive;
 import cn.nitrowater.server.web.vo.AiAgentResp;
 import cn.nitrowater.server.web.vo.AiSkillResp;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,6 +21,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Agent endpoints.
@@ -42,9 +47,11 @@ public class AiAgentController {
     private static final long STREAM_TIMEOUT_MS = 180_000L;
 
     private final AgentTurnService turnService;
+    private final TaskScheduler scheduler;
 
-    public AiAgentController(AgentTurnService turnService) {
+    public AiAgentController(AgentTurnService turnService, TaskScheduler scheduler) {
         this.turnService = turnService;
+        this.scheduler = scheduler;
     }
 
     /** Login: list skills for the chat picker. */
@@ -76,6 +83,10 @@ public class AiAgentController {
      * <p>The handler returns as soon as the leading frames are written, which lets Spring MVC
      * initialize the async response immediately; the turn itself is assembled on a worker thread
      * by {@link AgentTurnService}.</p>
+     *
+     * <p>A comment frame is written every {@link SseKeepAlive} interval. Tool calls can keep the
+     * model silent for tens of seconds, and both nginx and an ELB close an idle upstream response
+     * after 60s by default — the ping is what keeps the browser's stream attached.</p>
      */
     @PostMapping(value = "/api/ai/agent/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@Valid @RequestBody AiAgentReq request, Principal principal) {
@@ -86,12 +97,32 @@ public class AiAgentController {
                 new SseAgentSink(emitter)
         );
 
-        emitter.onCompletion(handle::cancel);
-        emitter.onError(error -> handle.cancel());
+        // One release path for completion, error and timeout: the keep-alive task has to stop with
+        // the stream, otherwise it keeps writing comments to a finished response.
+        AtomicReference<ScheduledFuture<?>> keepAlive = new AtomicReference<>();
+        AtomicBoolean closed = new AtomicBoolean(false);
+        Runnable stop = () -> {
+            if (closed.compareAndSet(false, true)) {
+                ScheduledFuture<?> task = keepAlive.get();
+                if (task != null) {
+                    task.cancel(true);
+                }
+                handle.cancel();
+            }
+        };
+        emitter.onCompletion(stop);
+        emitter.onError(error -> stop.run());
         emitter.onTimeout(() -> {
-            handle.cancel();
+            stop.run();
             emitter.complete();
         });
+        ScheduledFuture<?> task = SseKeepAlive.start(scheduler, emitter, stop);
+        keepAlive.set(task);
+        // The turn may end before the scheduler is armed; cancel the task we just created instead of
+        // leaving a ping loop behind.
+        if (closed.get() && task != null) {
+            task.cancel(true);
+        }
         return emitter;
     }
 
