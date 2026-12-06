@@ -28,6 +28,11 @@ const router = createRouter({
       component: () => import('../features/tools/start-script/StartScriptTool.vue'),
     },
     { path: '/tools/zip', name: 'zip', component: () => import('../features/tools/zip/ZipTool.vue') },
+    {
+      path: '/tools/epoch',
+      name: 'epoch',
+      component: () => import('../features/tools/epoch/EpochTool.vue'),
+    },
     { path: '/tools/tree', name: 'tree', component: () => import('../features/tools/tree/TreeTool.vue') },
     {
       path: '/tools/list-tree',

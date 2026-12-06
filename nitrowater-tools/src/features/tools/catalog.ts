@@ -100,6 +100,16 @@ export const tools: ToolDef[] = [
     category: 'general',
   },
   {
+    key: 'epoch',
+    title: 'EPOCH 时间戳转换',
+    desc: 'YYYY-MM-DD HH:mm:ss 与 Unix 时间戳双向转换，附带 UTC / 本地时间与常用编程格式。',
+    icon: 'epoch',
+    to: '/tools/epoch',
+    tags: ['Unix', 'UTC', 'ISO 8601'],
+    status: 'ready',
+    category: 'general',
+  },
+  {
     key: 'tree',
     title: '树形结构可视化',
     desc: '把插件配置 JSON 渲染为可交互树图，支持字段映射与多种布局，导出 PNG。',
