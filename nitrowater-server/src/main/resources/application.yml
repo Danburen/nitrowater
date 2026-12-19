@@ -73,7 +73,8 @@ spring:
         # 4096 is the safe default for deepseek-chat, which supports more when the deployment does.
         max-tokens: ${AI_CHAT_MAX_TOKENS:4096}
         # DeepSeek supports stream_options.include_usage; the usage rides on the last content chunk.
-        stream-usage: true
+        stream-options:
+          include-usage: true
         timeout: 90s
         max-retries: 2
       embedding:
@@ -234,6 +235,10 @@ app:
     # no further SSE frames are written after the disconnect either way.
     agent:
       interrupt-on-disconnect: ${AI_AGENT_INTERRUPT_ON_DISCONNECT:false}
+      # Full request/response logging per model round (SimpleLoggerAdvisor). Off by default:
+      # logs contain prompts, history, tool arguments and results. Local dev launchers enable it
+      # through the dev profile; an explicit env/CLI override can turn it back off.
+      debug-logging: ${AI_AGENT_DEBUG_LOGGING:false}
       # Model rounds per turn (one round = one model call; a round may run several tool calls).
       # Separate from spring.ai.tools.limits.max-total-tool-calls on purpose: that counter is owned
       # by Spring AI and counts invocations including failures, so tuning a tool budget (e.g. the 12
@@ -329,3 +334,4 @@ logging:
     org.springframework.security: WARN
     org.springframework.orm.jpa: WARN
     org.hibernate: WARN
+    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: ${AI_AGENT_SIMPLE_LOGGER_LEVEL:INFO}

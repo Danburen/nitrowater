@@ -1,0 +1,12 @@
+# Local development defaults, activated only when a dev launcher explicitly passes
+# --spring.profiles.active=dev. Production keeps the application.yml defaults (off).
+app:
+  ai:
+    agent:
+      # Full prompt/tool debug logging is enabled by default only under this profile.
+      # An explicit AI_AGENT_DEBUG_LOGGING=false still turns it off.
+      debug-logging: ${AI_AGENT_DEBUG_LOGGING:true}
+
+logging:
+  level:
+    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: ${AI_AGENT_SIMPLE_LOGGER_LEVEL:DEBUG}

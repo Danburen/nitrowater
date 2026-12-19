@@ -1,6 +1,7 @@
 package cn.nitrowater.server.ai;
 
 import cn.nitrowater.server.service.ai.model.agent.ChatTurn;
+import cn.nitrowater.server.service.ai.model.moderation.PromptLeakGuard;
 import cn.nitrowater.server.service.ai.model.rag.DocCollection;
 import cn.nitrowater.server.service.ai.model.skill.Skill;
 import cn.nitrowater.server.service.ai.agent.PromptBuilder;
@@ -227,6 +228,13 @@ class PromptBuilderTest {
         assertThat(prompt)
                 .contains("<question>");
         assertThat(prompt.length()).isLessThan(2_200);
+    }
+
+    @Test
+    void agentSystemCarriesTheLeakCanaryMarker() {
+        String prompt = builder.agentSystem(List.of(), null);
+
+        assertThat(prompt).contains(PromptLeakGuard.CANARY);
     }
 
     private static int nonWhitespaceLength(String value) {

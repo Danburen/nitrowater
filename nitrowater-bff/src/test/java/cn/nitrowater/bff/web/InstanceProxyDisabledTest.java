@@ -37,7 +37,7 @@ class InstanceProxyDisabledTest {
     @Test
     void pluginStreamReturnsJsonErrorBeforeSseBytes() throws Exception {
         InstanceStreamProxyController controller = new InstanceStreamProxyController(
-                "http://127.0.0.1:1", 1_000L, 1_000L, false, mock(BffTokenService.class));
+                "http://127.0.0.1:1", 1_000L, false, mock(BffTokenService.class));
 
         ResponseEntity<StreamingResponseBody> response =
                 controller.instanceStream(new MockHttpServletRequest("GET", "/api/public/instance/commands/stream"));
@@ -51,7 +51,7 @@ class InstanceProxyDisabledTest {
     void browserStreamReturnsJsonErrorBeforeTokenLookup() throws Exception {
         BffTokenService tokens = mock(BffTokenService.class);
         InstanceStreamProxyController controller = new InstanceStreamProxyController(
-                "http://127.0.0.1:1", 1_000L, 1_000L, false, tokens);
+                "http://127.0.0.1:1", 1_000L, false, tokens);
 
         ResponseEntity<StreamingResponseBody> response = controller.browserStream(
                 new MockHttpServletRequest("GET", "/api/ui/stream"), new org.springframework.mock.web.MockHttpServletResponse(),

@@ -135,7 +135,7 @@ public class SponsorService {
         for (String name : names) {
             JsonNode value = node.get(name);
             if (value != null && !value.isNull()) {
-                String text = value.asText("").trim();
+                String text = value.asString("").trim();
                 if (!text.isEmpty()) {
                     return text;
                 }

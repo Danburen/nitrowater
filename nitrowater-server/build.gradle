@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.2'
+    id 'org.springframework.boot' version '4.2.1'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -42,7 +42,7 @@ dependencies {
     // Chat/embedding speak the OpenAI-compatible protocol, so any vendor (DeepSeek, DashScope,
     // SiliconFlow, OpenAI, ...) works by pointing the base URL at it. Qdrant is the third-party
     // vector index; the Markdown reader and token splitter also come from Spring AI.
-    implementation platform('org.springframework.ai:spring-ai-bom:2.0.2')
+    implementation platform('org.springframework.ai:spring-ai-bom:2.1.1')
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
     implementation 'org.springframework.ai:spring-ai-starter-vector-store-qdrant'
     implementation 'org.springframework.ai:spring-ai-markdown-document-reader'

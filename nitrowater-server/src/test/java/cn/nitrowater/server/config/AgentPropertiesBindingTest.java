@@ -34,6 +34,9 @@ class AgentPropertiesBindingTest {
                 .isEqualTo(400L);
         assertThat(env.getProperty("app.ai.agent.quota-floor-tokens", Long.class))
                 .isEqualTo(10_000L);
+        assertThat(env.getProperty("app.ai.agent.debug-logging", Boolean.class))
+                .as("full prompt/tool logging is opt-in for local debugging only")
+                .isFalse();
     }
 
     private static StandardEnvironment env() throws Exception {

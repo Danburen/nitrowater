@@ -54,7 +54,7 @@ const REPO = {
 /** Tech-stack chips, grouped by layer. */
 const stack = [
   { group: '前端', items: ['Vue 3', 'TypeScript', 'Vite', 'Tailwind CSS v4', 'Element Plus', 'vue-router'] },
-  { group: '后端', items: ['Java 25', 'Spring Boot 4.1.1', 'Spring Security 7', 'Spring Authorization Server 7', 'JPA / MySQL 8', 'Redis', 'Flyway'] },
+  { group: '后端', items: ['Java 25', 'Spring Boot 4.2.1', 'Spring AI 2.1', 'Spring Security 7', 'Spring Authorization Server 7', 'JPA / MySQL 8', 'Redis', 'Flyway'] },
   { group: '架构', items: ['OIDC SSO', 'BFF Token Handler', 'Resource Server', 'VitePress 文档'] },
 ]
 

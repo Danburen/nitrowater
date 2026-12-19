@@ -10,11 +10,11 @@ import org.springframework.context.annotation.Configuration;
  * {@code @Tool} methods and keeps the gates next to them. This class intentionally does not build a
  * tool provider any more.</p>
  *
- * <p>There is deliberately no {@code ChatClient} bean. Spring AI 2.0's
- * {@code ToolCallingAdvisor} aggregates the whole model stream before emitting anything whenever
- * tool options are present, which turns every answer into a single SSE delta. The assistant talks
- * to {@code ChatModel} directly and drives the tool loop itself so tokens stay incremental; see
- * {@code AiAgentService}.</p>
+ * <p>There is deliberately no shared {@code ChatClient} bean. The agent creates its own
+ * {@code ChatClient} and attaches a per-turn {@code ToolCallingAdvisor} subclass plus a
+ * tool-execution guard; those add the product boundaries — per-call deadlines, per-turn timeout and
+ * retry, round cap, quota wrap-up and cancellation — while Spring AI keeps ownership of the tool
+ * loop; see {@code AiAgentService}.</p>
  */
 @Configuration
 @EnableConfigurationProperties({AiProperties.class, WebSearchProperties.class,

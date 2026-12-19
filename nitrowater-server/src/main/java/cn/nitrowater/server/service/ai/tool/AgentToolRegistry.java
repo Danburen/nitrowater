@@ -4,7 +4,7 @@ import cn.nitrowater.server.service.ai.model.admin.AiSettings;
 import cn.nitrowater.server.service.ai.model.agent.AgentTool;
 import cn.nitrowater.server.service.ai.model.agent.RenderPolicy;
 import cn.nitrowater.server.service.ai.model.agent.ToolFeature;
-import org.springframework.ai.tool.method.MethodToolCallbackProvider;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -142,8 +142,7 @@ public class AgentToolRegistry {
      */
     private static List<AgentTool> scan(Object bean, ToolFeature feature, boolean optIn,
             BooleanSupplier probe, int timeoutMs, RenderPolicy render) {
-        return Arrays.stream(
-                        MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks())
+        return Arrays.stream(ToolCallbacks.from(bean))
                 .map(callback -> new AgentTool(callback, feature, optIn, probe, timeoutMs, render))
                 .toList();
     }

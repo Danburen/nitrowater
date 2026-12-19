@@ -26,7 +26,7 @@ NitroWater 是一个面向 Minecraft 服主与插件开发者的**多模块平�
 
 | 层 | 选型 |
 |---|---|
-| 后端 | Java 25、Spring Boot 4.1、Spring Security 7、Spring Authorization Server、Spring AI 2.0、JPA + MySQL 8、Flyway、Redis |
+| 后端 | Java 25、Spring Boot 4.2、Spring Security 7、Spring Authorization Server、Spring AI 2.1、JPA + MySQL 8、Flyway、Redis |
 | 向量库 | Qdrant（文档检索与长期记忆） |
 | 沙箱 | 自托管 Piston（Docker） |
 | 存储 | 本地文件系统（默认；腾讯 COS 为可选的配置切换） |

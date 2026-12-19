@@ -3,7 +3,7 @@ package cn.nitrowater.server.service.ai.model.moderation;
 /**
  * Detects an answer that echoes the system prompt.
  *
- * <p>Lightweight by design: both system prompts carry a {@link #CANARY} marker that appears in no
+ * <p>Lightweight by design: the system prompt carries a {@link #CANARY} marker that appears in no
  * other content, so a hit is a certain leak rather than a heuristic. A model that paraphrases the
  * prompt without the marker is not caught — that needs a classifier and is out of scope.</p>
  */

@@ -220,6 +220,11 @@ function Start-ModuleJar([string]$Module, [int]$Port, [switch]$NoWait, [switch]$
         $env:RESOURCE_BACKEND = 'local'
         $env:RESOURCE_LOCAL_PATH = $ResourceLocalPath
     }
+    # Local dev launches explicitly pass the dev profile to the business server so
+    # application-dev.yml enables SimpleLoggerAdvisor request/response logging. Plain jar runs
+    # keep application.yml defaults (off); an explicit env/CLI value can still turn it off.
+    $programArgs = @()
+    if ($Module -eq 'nitrowater-server') { $programArgs += '--spring.profiles.active=dev' }
     if ($Windowed) {
         # java.exe launched straight from a console-less parent inherits the (hidden) parent
         # console and shows nothing. Go through `cmd /k` like the infra windows do: the cmd
@@ -227,9 +232,11 @@ function Start-ModuleJar([string]$Module, [int]$Port, [switch]$NoWait, [switch]$
         # The wrapper lives under .run\ (no spaces in its path), so Start-Window's
         # "no embedded quotes" contract still holds.
         $launcher = Join-Path $RunDir "run-$Module.cmd"
+        $commandLine = '"{0}" -jar "{1}"' -f $JavaExe, $jar
+        if ($programArgs.Count -gt 0) { $commandLine += ' ' + ($programArgs -join ' ') }
         $lines = @(
             '@echo off',
-            ('"{0}" -jar "{1}"' -f $JavaExe, $jar),
+            $commandLine,
             'echo.',
             'echo [exited with code %ERRORLEVEL%]',
             'pause'
@@ -242,7 +249,8 @@ function Start-ModuleJar([string]$Module, [int]$Port, [switch]$NoWait, [switch]$
     else {
         $out = Join-Path $LogDir "$Module.out.log"
         $err = Join-Path $LogDir "$Module.err.log"
-        $p = Start-Process -FilePath $JavaExe -ArgumentList @('-jar', $jar) -WorkingDirectory $RepoRoot `
+        $javaArgs = @('-jar', $jar) + $programArgs
+        $p = Start-Process -FilePath $JavaExe -ArgumentList $javaArgs -WorkingDirectory $RepoRoot `
             -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
         Set-Content -LiteralPath (Get-ModulePidFile $Module) -Value $p.Id -Encoding ascii
         Write-Host "  launched $Module pid=$($p.Id) (logs\$Module.out.log)" -ForegroundColor Gray

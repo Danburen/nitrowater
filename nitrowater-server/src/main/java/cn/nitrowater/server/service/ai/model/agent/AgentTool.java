@@ -37,9 +37,6 @@ import java.util.function.BooleanSupplier;
 public record AgentTool(ToolCallback callback, ToolFeature feature, boolean optIn,
         BooleanSupplier probe, int timeoutMs, RenderPolicy render) {
 
-    /** Tools that are usable whenever their bean exists. */
-    private static final BooleanSupplier ALWAYS = () -> true;
-
     /** Defaults keep old call sites unchanged and every existing tool a full card. */
     public AgentTool {
         if (render == null) {
@@ -48,33 +45,9 @@ public record AgentTool(ToolCallback callback, ToolFeature feature, boolean optI
     }
 
     /**
-     * Registers a tool with no runtime precondition of its own.
-     *
      * @param callback  Spring AI callback
      * @param feature   administrator switch it belongs to
-     * @param optIn     whether the user must opt in per turn
-     * @param timeoutMs per-call deadline, or {@code 0} when the tool owns its budget
-     * @param render    how the invocation is presented to the user
-     */
-    public AgentTool(ToolCallback callback, ToolFeature feature, boolean optIn, int timeoutMs,
-            RenderPolicy render) {
-        this(callback, feature, optIn, ALWAYS, timeoutMs, render);
-    }
-
-    /**
-     * @param callback  Spring AI callback
-     * @param feature   administrator switch it belongs to
-     * @param optIn     whether the user must opt in per turn
-     * @param timeoutMs per-call deadline, or {@code 0} when the tool owns its budget
-     */
-    public AgentTool(ToolCallback callback, ToolFeature feature, boolean optIn, int timeoutMs) {
-        this(callback, feature, optIn, ALWAYS, timeoutMs, RenderPolicy.FULL);
-    }
-
-    /**
-     * @param callback  Spring AI callback
-     * @param feature   administrator switch it belongs to
-     * @param optIn     whether the user must opt in per turn
+     * @param optIn     whether the user must opt in for this turn
      * @param probe     runtime precondition
      * @param timeoutMs per-call deadline, or {@code 0} when the tool owns its budget
      */

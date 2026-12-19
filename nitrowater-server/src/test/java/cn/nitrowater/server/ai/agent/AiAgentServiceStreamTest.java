@@ -60,9 +60,9 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 /**
- * Guards the reason this service bypasses {@code ChatClient}: Spring AI 2.0's
- * {@code ToolCallingAdvisor} aggregates a whole model stream into one element as soon as tool
- * options are present, which made every answer arrive as a single SSE delta.
+ * Guards the agent's streaming contract: raw model chunks are forwarded incrementally while the
+ * Spring AI {@code ToolCallingAdvisor} only inspects the completed round for tool calls, and the
+ * turn enforces its own deadlines, retries and quota wrap-up.
  *
  * <p>Also guards the step protocol: process markers must be one pair per tool invocation (not one
  * pair per round), carry the tool argument, and never mix into the answer text.</p>
@@ -415,8 +415,8 @@ class AiAgentServiceStreamTest {
             long retryBackoffMs) {
         AgentToolRegistry tools = mock(AgentToolRegistry.class);
         when(tools.forTurn(any(AiSettings.class), anySet(), anyBoolean()))
-                .thenReturn(List.of(new AgentTool(callback, ToolFeature.DOCS, false, toolTimeoutMs,
-                        render)));
+                .thenReturn(List.of(new AgentTool(callback, ToolFeature.DOCS, false, () -> true,
+                        toolTimeoutMs, render)));
         AgentSkillService skills = mock(AgentSkillService.class);
         when(skills.catalog(any(AiSettings.class))).thenReturn(List.of());
         when(skills.resolveSelected(any(), any(AiSettings.class))).thenReturn(List.of());        AiProfileService profiles = mock(AiProfileService.class);
@@ -427,7 +427,7 @@ class AiAgentServiceStreamTest {
                 skills, properties(), new PromptBuilder(), mock(DocCorpusRegistry.class), settings,
                 usage, profiles,
                 memories, 10, turnTimeoutMs, retryAttempts, retryBackoffMs, quotaFloorTokens,
-                "Asia/Shanghai");
+                "Asia/Shanghai", false);
     }
 
     private AiAgentService service(ChatModel chatModel, int retryAttempts, long retryBackoffMs) {

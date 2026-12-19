@@ -89,7 +89,10 @@ public class SessionGuardFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
-        if (isAuthenticated(SecurityContextHolder.getContext().getAuthentication())) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null
+                && auth.isAuthenticated()
+                && !(auth instanceof AnonymousAuthenticationToken)) {
             HttpSession session = request.getSession(false);
             String reason = session == null ? null : rejectionReason(session, request);
             if (reason != null) {

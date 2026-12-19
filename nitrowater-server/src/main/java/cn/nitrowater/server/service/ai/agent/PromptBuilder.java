@@ -4,6 +4,7 @@ import cn.nitrowater.server.service.ai.model.agent.ChatTurn;
 import cn.nitrowater.server.service.ai.model.rag.DocCollection;
 import cn.nitrowater.server.service.ai.memory.AiMemoryService;
 import cn.nitrowater.server.service.ai.model.memory.MemoryView;
+import cn.nitrowater.server.service.ai.model.moderation.PromptLeakGuard;
 import cn.nitrowater.server.service.ai.model.skill.Skill;
 import cn.nitrowater.server.service.ai.model.usage.AiTokenUsageMeter;
 import org.springframework.stereotype.Component;
@@ -128,6 +129,10 @@ public class PromptBuilder {
     private static final DateTimeFormatter NOW_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss EEEE", Locale.SIMPLIFIED_CHINESE);
 
+    /** Invisible marker in the cacheable system prompt; echoed text is caught by moderation. */
+    private static final String PROMPT_CANARY_MARKER =
+            "\n<!-- " + PromptLeakGuard.CANARY + " -->\n";
+
     /**
      * Builds the NitroBot agent system prompt: base rules + available skills + the explicitly
      * selected skill bodies (if any).
@@ -177,7 +182,7 @@ public class PromptBuilder {
         StringBuilder prompt = new StringBuilder(AGENT_PREAMBLE.length() + 1024);
         prompt.append(AGENT_PREAMBLE);
         appendTools(prompt, tools);
-        prompt.append(AGENT_RULES);
+        prompt.append(AGENT_RULES).append(PROMPT_CANARY_MARKER);
         if (corpora != null && !corpora.isEmpty()) {
             prompt.append("\n知识库文档（searchDocs 可检索；按主题选关键词，不确定归属就直接用自然语言查询）：\n");
             for (DocCollection corpus : corpora) {

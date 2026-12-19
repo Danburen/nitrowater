@@ -82,7 +82,7 @@ public class IfdianClient {
                 .body(JsonNode.class);
         int ec = body == null ? -1 : body.path("ec").asInt(-1);
         if (ec != 200) {
-            String em = body == null ? "empty response" : body.path("em").asText("unknown error");
+            String em = body == null ? "empty response" : body.path("em").asString("unknown error");
             throw new IllegalStateException("ifdian query-sponsor failed: " + ec + " " + em);
         }
         return body;

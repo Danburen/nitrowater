@@ -25,6 +25,14 @@ import java.util.Objects;
 public record AiStreamChunk(String text, Usage usage, String finishReason, Step step) {
 
     /**
+     * @return whether the chunk carries answer text, usage or a finish reason; an empty frame
+     *         with none of them is invisible to the client
+     */
+    public boolean hasVisiblePayload() {
+        return !text.isEmpty() || usage != null || finishReason != null;
+    }
+
+    /**
      * A progress marker of one agent turn.
      *
      * @param phase       {@code thinking}, {@code tool_start} or {@code tool_end}
@@ -52,35 +60,12 @@ public record AiStreamChunk(String text, Usage usage, String finishReason, Step 
          * @param tool     tool name
          * @param callId   per-invocation id
          * @param argument argument summary, or {@code null}
-         * @return the marker emitted right before the tool runs
-         */
-        public static Step toolStart(String tool, String callId, String argument) {
-            return toolStart(tool, callId, argument, RenderPolicy.FULL);
-        }
-
-        /**
-         * @param tool     tool name
-         * @param callId   per-invocation id
-         * @param argument argument summary, or {@code null}
          * @param render   how the client presents the call
          * @return the marker emitted right before the tool runs
          */
         public static Step toolStart(String tool, String callId, String argument,
                 RenderPolicy render) {
             return new Step("tool_start", tool, callId, argument, null, null, null, null, render);
-        }
-
-        /**
-         * @param tool        tool name
-         * @param callId      per-invocation id matching the start marker
-         * @param status      outcome code
-         * @param resultCount results produced
-         * @param durationMs  wall-clock duration
-         * @return the marker emitted right after the tool returned
-         */
-        public static Step toolEnd(String tool, String callId, String status, int resultCount,
-                long durationMs) {
-            return toolEnd(tool, callId, status, resultCount, durationMs, RenderPolicy.FULL);
         }
 
         /**
