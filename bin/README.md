@@ -18,6 +18,8 @@
 
 1. **build**：`gradlew :nitrowater-account:bootJar :nitrowater-bff:bootJar :nitrowater-server:bootJar :nitrowater-resource:bootJar`
    → 每模块产出 `build\libs\app.jar`（不含测试）。
+   - Windows 上若全局 `pnpm.cmd` 损坏（`'"…\\pnpm\\pnpm"' 不是内部或外部命令`），脚本会自动生成 `bin\.run\pnpm-shim\pnpm.cmd` 通过 `node ...\pnpm\bin\pnpm.mjs` 调用 pnpm；
+   - 找不到可用 pnpm 时会带 `-PskipAdminUi -PskipAuthUi` 跳过 account UI 构建（直接打包已有静态资源），不会再让 bootJar 因 pnpmInstall 失败。
 2. **infra**：调用 `start-infra.ps1`（已在监听的组件跳过）。
 3. **services**：`java -jar` 起 account(:8090) → **等 :8090 就绪** → 并行起 bff(:8080) / server(:8081) / resource(:8093)。
    - 默认每个后端一个**常驻 cmd 窗口**（标题 `NitroWater - <module>`），窗口里直接刷 Spring 日志；关掉窗口即停该服务。

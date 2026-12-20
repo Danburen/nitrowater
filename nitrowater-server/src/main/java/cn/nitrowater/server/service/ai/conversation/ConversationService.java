@@ -211,7 +211,7 @@ public class ConversationService {
                 ? create(uid, deriveTitle(question))
                 : lockForWrite(require(conversationUuid, uid));
         List<ChatTurn> history = history(conversation);
-        append(conversation, MessageRole.USER, question, 0, null, null, null, null, false);
+        append(conversation, MessageRole.USER, question, 0, 0L, 0L, false, null, null, null, null, false);
         return new ConversationTurn(conversation, history);
     }
 
@@ -245,17 +245,23 @@ public class ConversationService {
         // `ai_message.tokens` measures the message itself (used for context estimates), so it keeps
         // the completion side only; the daily ledger separately records prompt + completion.
         int tokens = (int) Math.min(Integer.MAX_VALUE, Math.max(0, usage.outputTokens()));
+        // Per-message usage keeps both sides (and the estimate flag) so the transcript can render
+        // the same breakdown that the SSE `done` event carried.
+        long inputTokens = Math.max(0, usage.inputTokens());
+        long outputTokens = Math.max(0, usage.outputTokens());
+        boolean estimated = usage.estimated();
         if (continuing) {
             AiMessage previous = messages
                     .findFirstByConversationIdAndRoleOrderBySeqDesc(owner.getId(),
                             MessageRole.ASSISTANT)
                     .orElse(null);
             if (previous != null) {
-                merge(owner, previous, text, sources, tools, skills, model, tokens, moderated);
+                merge(owner, previous, text, sources, tools, skills, model, tokens,
+                        inputTokens, outputTokens, estimated, moderated);
                 return;
             }
         }
-        append(owner, MessageRole.ASSISTANT, text, tokens,
+        append(owner, MessageRole.ASSISTANT, text, tokens, inputTokens, outputTokens, estimated,
                 jsonOrNull(sources), jsonOrNull(tools), jsonOrNull(skills),
                 trimToNull(model, 64), moderated);
     }
@@ -270,7 +276,7 @@ public class ConversationService {
     public void fail(AiConversation conversation, String errorMessage) {
         AiConversation owner = lockForWrite(conversation);
         String text = Objects.requireNonNullElse(errorMessage, "AI request failed").trim();
-        append(owner, MessageRole.ERROR, text, 0, null, null, null, null, false);
+        append(owner, MessageRole.ERROR, text, 0, 0L, 0L, false, null, null, null, null, false);
     }
 
     /**
@@ -456,6 +462,7 @@ public class ConversationService {
     }
 
     private void append(AiConversation conversation, MessageRole role, String content, int tokens,
+            long inputTokens, long outputTokens, boolean usageEstimated,
             String sourcesJson, String toolsJson, String skillsJson, String model, boolean moderated) {
         AiMessage message = new AiMessage();
         message.setUuid(UUID.randomUUID().toString());
@@ -464,6 +471,9 @@ public class ConversationService {
         message.setRole(role);
         message.setContent(content);
         message.setTokens(tokens);
+        message.setInputTokens(Math.max(0L, inputTokens));
+        message.setOutputTokens(Math.max(0L, outputTokens));
+        message.setUsageEstimated(usageEstimated);
         message.setSourcesJson(sourcesJson);
         message.setToolsJson(toolsJson);
         message.setSkillsJson(skillsJson);
@@ -520,14 +530,21 @@ public class ConversationService {
      * @param tools tool calls of the continuation
      * @param skills skills loaded by the continuation
      * @param model model that produced the continuation
-     * @param tokens completion tokens of the continuation
+     * @param tokens completion tokens of the continuation (context estimate)
+     * @param inputTokens prompt tokens of the continuation
+     * @param outputTokens completion tokens of the continuation
+     * @param usageEstimated whether the continuation usage was estimated
      * @param moderated whether the continuation was masked
      */
     private void merge(AiConversation conversation, AiMessage message, String text,
             List<DocSource> sources, List<ToolCall> tools, List<String> skills, String model,
-            int tokens, boolean moderated) {
+            int tokens, long inputTokens, long outputTokens, boolean usageEstimated,
+            boolean moderated) {
         message.setContent(Objects.requireNonNullElse(message.getContent(), "") + text);
         message.setTokens(Objects.requireNonNullElse(message.getTokens(), 0) + tokens);
+        message.setInputTokens(nullSafe(message.getInputTokens()) + Math.max(0L, inputTokens));
+        message.setOutputTokens(nullSafe(message.getOutputTokens()) + Math.max(0L, outputTokens));
+        message.setUsageEstimated(Boolean.TRUE.equals(message.getUsageEstimated()) || usageEstimated);
         message.setSourcesJson(mergeSources(message.getSourcesJson(), sources));
         message.setToolsJson(JsonUtil.mergeJson(message.getToolsJson(), tools, TOOLS_TYPE,
                 tool -> tool.name() + '|' + tool.argument() + '|' + tool.status() + '|'
@@ -549,6 +566,10 @@ public class ConversationService {
 
     private static String jsonOrNull(List<?> values) {
         return values == null || values.isEmpty() ? null : JsonUtil.toJson(values);
+    }
+
+    private static long nullSafe(Long value) {
+        return value == null ? 0L : value;
     }
 
     /**

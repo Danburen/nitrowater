@@ -20,6 +20,7 @@ import {
   fetchAiStatus,
   fetchAiUsage,
   streamAgent,
+  type AgentUsage,
   type AiDailyUsage,
   type AiSource,
   type AiStatus,
@@ -45,6 +46,7 @@ import GlobalQuotaNotice from './components/GlobalQuotaNotice.vue'
 import QuotaNotice from './components/QuotaNotice.vue'
 import SystemCardView from './components/SystemCard.vue'
 import ChatTimeline from './components/ChatTimeline.vue'
+import ChatUsageMeter from './components/ChatUsageMeter.vue'
 import SvgIcon from '../../shared/ui/SvgIcon.vue'
 
 const route = useRoute()
@@ -282,17 +284,50 @@ async function loadUsage(): Promise<void> {
     return
   }
   try {
-    const snapshot = await fetchAiUsage()
-    // A lower total than the previous snapshot means an administrator reset today's counters.
-    const previous = lastUsageTotal.value
-    if (previous !== null && snapshot.totalTokens < previous) exhaustedDate.value = null
-    // A new UTC day also clears the sticky exhaustion flag.
-    if (exhaustedDate.value !== null && exhaustedDate.value !== snapshot.date) exhaustedDate.value = null
-    usage.value = snapshot
-    lastUsageTotal.value = snapshot.totalTokens
+    applyUsageSnapshot(await fetchAiUsage())
   } catch {
     // Keep the previous snapshot.
   }
+}
+
+/**
+ * Applies a fresh server snapshot and clears sticky states when the counters were reset or the
+ * UTC day rolled over.
+ */
+function applyUsageSnapshot(snapshot: AiDailyUsage): void {
+  // A lower total than the previous snapshot means an administrator reset today's counters.
+  const previous = lastUsageTotal.value
+  if (previous !== null && snapshot.totalTokens < previous) exhaustedDate.value = null
+  // A new UTC day also clears the sticky exhaustion flag.
+  if (exhaustedDate.value !== null && exhaustedDate.value !== snapshot.date) exhaustedDate.value = null
+  usage.value = snapshot
+  lastUsageTotal.value = snapshot.totalTokens
+}
+
+/**
+ * Folds one completed turn's usage into the daily snapshot.
+ *
+ * <p>The server already settled the turn before emitting {@code done}, so the local counters can
+ * follow immediately without an extra usage request per answer. A missing snapshot or a new UTC
+ * day falls back to the server, which is the source of truth for both state and reset behavior.</p>
+ */
+function absorbTurnUsage(turn: AgentUsage): void {
+  const snapshot = usage.value
+  const today = new Date().toISOString().slice(0, 10)
+  if (!snapshot || snapshot.date !== today) {
+    if (authenticated.value) void loadUsage()
+    return
+  }
+  const next: AiDailyUsage = {
+    ...snapshot,
+    inputTokens: snapshot.inputTokens + turn.inputTokens,
+    outputTokens: snapshot.outputTokens + turn.outputTokens,
+    totalTokens: snapshot.totalTokens + turn.totalTokens,
+    requestCount: snapshot.requestCount + 1,
+    estimatedRequests: snapshot.estimatedRequests + (turn.estimated ? 1 : 0),
+  }
+  usage.value = next
+  lastUsageTotal.value = next.totalTokens
 }
 
 /** Marks the current UTC day as exhausted after the backend answered {@code token_quota}. */
@@ -520,6 +555,24 @@ function mergeSkills(base: string[], extra: string[]): string[] {
 }
 
 /**
+ * Adds a continuation's usage to the usage already accumulated by the bubble.
+ *
+ * <p>The server merges the same way into the stored assistant row, so a reload shows the combined
+ * total instead of only the last segment.</p>
+ */
+function mergeUsage(base: AgentUsage | undefined, extra: AgentUsage): AgentUsage {
+  if (!base) return extra
+  const inputTokens = base.inputTokens + extra.inputTokens
+  const outputTokens = base.outputTokens + extra.outputTokens
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    estimated: base.estimated || extra.estimated,
+  }
+}
+
+/**
  * Streams a turn into an existing reply bubble.
  *
  * <p>Deltas are revealed by a requestAnimationFrame pump rather than a fixed timer: the provider
@@ -680,6 +733,10 @@ async function streamInto(
         },
         onDone: (meta) => {
           reply.truncated = meta.truncated
+          if (meta.usage) {
+            reply.usage = continueGeneration ? mergeUsage(reply.usage, meta.usage) : meta.usage
+            absorbTurnUsage(meta.usage)
+          }
         },
         onError: (message, code) => {
           reply.error = message
@@ -972,6 +1029,11 @@ function newId(): string {
         <h1 class="min-w-0 flex-1 truncate text-center text-[13.5px] font-semibold text-dim">
           {{ title }}
         </h1>
+
+        <ChatUsageMeter
+          v-if="authenticated && usage"
+          :usage="usage"
+        />
 
         <span class="shrink-0 rounded-full bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent">
           通用模式

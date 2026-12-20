@@ -79,20 +79,16 @@ public class AuthController {
     @RateLimit(key = "ip", permits = 20, window = 60)
     public void getCaptcha(HttpSession session, HttpServletResponse response) throws IOException {
         LineCaptchaResult result = captchaService.generateCaptcha(session);
-        // Diagnostic mirror only: the challenge is bound to the HTTP session (CaptchaServiceImpl),
-        // and verification no longer reads this cookie. Kept so dev tooling can map a rendered image
-        // back to its Redis entry (bin/dev/seed-test-users.ps1 reads the code by this uuid).
+        // CAPTCHA_KEY is a diagnostic mirror only; the challenge is bound to the HTTP session.
         Cookie cookie = new Cookie("CAPTCHA_KEY", result.uuid());
         cookie.setHttpOnly(true);
         cookie.setPath("/");
         cookie.setMaxAge(120);
         response.addCookie(cookie);
-        // set the header ofPending response
         response.setContentType("image/jpeg");
         response.setHeader("Pragma", "No-cache");
         response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         response.setDateHeader("Expires", 0);
-        // write img stream to response stream
         result.captcha().write(response.getOutputStream());
     }
 
@@ -108,7 +104,7 @@ public class AuthController {
     public ApiResponse<Void> sendCode(@Valid @RequestBody SendCodeReq dto,
                                       HttpServletRequest request,
                                       HttpServletResponse response) {
-        // Check the resend window first: on 429 the captcha must remain usable for a retry.
+        // Check resend window first so a 429 keeps the captcha usable.
         verificationService.assertSendable(dto.getTarget(), dto.getChannel());
         if (!captchaService.verifyCode(request.getSession(false), dto.getCaptcha())) {
             throw new AuthException(AuthCode.CAPTCHA_INVALID);
@@ -160,14 +156,13 @@ public class AuthController {
     @PostMapping("/register")
     @RateLimit(key = "ip", permits = 3, window = 300)
     public ApiResponse<Void> register(@Valid @RequestBody RegisterRequest dto, HttpServletRequest request) {
-        // send-code writes the proof key to a channel-named cookie; read the one this registration
-        // actually consumed so an SMS key can never be replayed as an email proof (or vice versa).
+        // Read the proof key cookie matching the registration channel.
         String cookieName = dto.getVerify().getChannel().name() + "_CODE_KEY";
         registerService.register(
                 dto,
                 CookieUtil.getCookieValue(request.getCookies(), cookieName)
         );
-        // No token is issued here: the client signs in through the SSO form login / OIDC afterwards.
+        // Registration does not issue tokens; sign-in happens via SSO/OIDC.
         return ApiResponse.success();
     }
 

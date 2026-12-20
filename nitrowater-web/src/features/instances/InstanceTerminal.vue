@@ -14,6 +14,8 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import PathIcon from '../../shared/ui/PathIcon.vue'
+import UiTooltip from '../../shared/ui/UiTooltip.vue'
 import {
   myInstanceCommand,
   myInstanceStreamUrl,
@@ -21,7 +23,7 @@ import {
   type InstanceLiveStatus,
   type InstanceOverviewItem,
 } from '../../api/instance'
-import { instances, loadInstances, onlineInstances } from './useInstances'
+import { instances, loadError, loadInstances, onlineInstances } from './useInstances'
 
 const route = useRoute()
 const router = useRouter()
@@ -408,11 +410,12 @@ watch(
 onMounted(async () => {
   await loadInstances()
   const wanted = typeof route.query.instance === 'string' ? route.query.instance : ''
-  const candidate = instances.value.find((row) => row.instanceId === wanted)
+  const exact = instances.value.find((row) => row.instanceId === wanted)
+  const candidate = exact
     ?? onlineInstances.value[0]
     ?? instances.value[0]
   if (candidate) {
-    selectTarget(candidate.instanceId, false)
+    selectTarget(candidate.instanceId, !exact)
     print('info', '输入 help 查看命令；命令通过 SSE 下发，回执异步返回。')
   } else {
     print('info', '还没有可用的实例：先签发 key，并在插件里执行 vcx remote set <key>。')
@@ -431,67 +434,100 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-3">
+    <p
+      v-if="loadError"
+      class="rounded-[9px] border border-danger/30 bg-danger/5 px-3 py-2 text-[12.5px] text-danger"
+    >
+      {{ loadError }}
+    </p>
+
     <section class="overflow-hidden rounded-[14px] border border-line bg-card">
-      <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <span class="text-[12px] text-faint">目标</span>
-        <select
-          class="select w-auto max-w-[280px] py-1 text-[12.5px]"
-          :value="targetId"
-          aria-label="选择目标实例"
-          @change="selectTarget(($event.target as HTMLSelectElement).value)"
-        >
-          <option
-            v-if="instances.length === 0"
-            value=""
+      <header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2">
+        <label class="flex min-w-0 items-center gap-2 text-[12px] text-faint">
+          实例
+          <select
+            class="select w-auto max-w-[260px] py-1 text-[12.5px]"
+            :value="targetId"
+            aria-label="目标实例"
+            @change="selectTarget(($event.target as HTMLSelectElement).value)"
           >
-            暂无实例
-          </option>
-          <option
-            v-for="row in instances"
-            :key="row.instanceId"
-            :value="row.instanceId"
-          >
-            {{ row.online ? '●' : '○' }} {{ row.displayName }}
-          </option>
-        </select>
+            <option
+              v-if="instances.length === 0"
+              value=""
+            >
+              暂无实例
+            </option>
+            <option
+              v-for="row in instances"
+              :key="row.instanceId"
+              :value="row.instanceId"
+            >
+              {{ row.online ? '●' : '○' }} {{ row.displayName }}
+            </option>
+          </select>
+        </label>
 
         <span
-          class="tag"
-          :class="streamState === 'live'
-            ? 'border-ok/40 bg-ok/10 text-ok'
-            : streamState === 'error' ? 'border-danger/40 bg-danger/10 text-danger' : ''"
-        >{{ streamLabel }}</span>
+          class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px]"
+          :class="{
+            'border-ok/40 bg-ok/10 text-ok': streamState === 'live',
+            'border-warn/40 bg-warn/10 text-warn': streamState === 'connecting',
+            'border-danger/40 bg-danger/10 text-danger': streamState === 'error',
+            'border-line bg-soft text-faint': streamState === 'idle',
+          }"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+            aria-hidden="true"
+          />
+          {{ streamLabel }}
+        </span>
 
-        <div class="ml-auto flex items-center gap-2">
-          <button
-            class="btn btn-sm"
-            @click="printHelp"
-          >
-            帮助
-          </button>
-          <button
-            class="btn btn-sm"
-            :disabled="lines.length === 0"
-            @click="lines = []"
-          >
-            清屏
-          </button>
-          <button
-            class="btn btn-sm"
-            :disabled="!target"
-            @click="reconnect"
-          >
-            重连
-          </button>
+        <div class="ml-auto flex items-center gap-1">
+          <UiTooltip text="重连实时通道">
+            <button
+              type="button"
+              class="icon-btn"
+              :disabled="!target"
+              aria-label="重连实时通道"
+              @click="reconnect"
+            >
+              <PathIcon
+                path="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                :size="15"
+              />
+            </button>
+          </UiTooltip>
+          <UiTooltip text="清屏">
+            <button
+              type="button"
+              class="icon-btn"
+              :disabled="lines.length === 0"
+              aria-label="清屏"
+              @click="lines = []"
+            >
+              <PathIcon
+                path="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"
+                :size="15"
+              />
+            </button>
+          </UiTooltip>
         </div>
-      </div>
+      </header>
 
       <div
         v-if="target"
         class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-soft/40 px-3 py-1.5 font-mono text-[11.5px] text-dim"
       >
-        <span :class="target.online ? 'text-ok' : 'text-faint'">
+        <span
+          class="inline-flex items-center gap-1.5"
+          :class="target.online ? 'text-ok' : 'text-faint'"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+            aria-hidden="true"
+          />
           {{ target.online ? '在线' : '离线' }}
         </span>
         <template v-if="live">
@@ -499,19 +535,28 @@ onBeforeUnmount(() => {
           <span>服务器 {{ live.status.servers ?? '—' }}/{{ live.status.declaredServers ?? '—' }}</span>
           <span>频道 {{ live.status.channels ?? '—' }}</span>
           <span>广播 {{ live.status.broadcasts ?? '—' }}</span>
-          <span class="text-faint">{{ live.at }}</span>
+          <span
+            class="ml-auto text-faint"
+            title="最近状态帧时间"
+          >
+            {{ live.at }}
+          </span>
         </template>
         <span
           v-else
           class="text-faint"
         >
-          等待状态帧（有页面在观看时插件每 5 秒上报）
+          等待状态…
         </span>
       </div>
 
       <div
         ref="scrollEl"
-        class="h-[380px] cursor-text overflow-y-auto bg-bg/40 px-3 py-2 font-mono text-[12.5px] leading-relaxed md:h-[440px]"
+        class="h-[380px] cursor-text overflow-y-auto overscroll-contain bg-bg/40 px-3 py-2 font-mono text-[12.5px] leading-relaxed selection:bg-accent/25 md:h-[440px]"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="命令输出"
         @click="inputEl?.focus()"
       >
         <div
@@ -519,15 +564,17 @@ onBeforeUnmount(() => {
           :key="line.id"
           class="whitespace-pre-wrap break-words"
           :class="{
-            'text-accent': line.kind === 'prompt',
             'text-dim': line.kind === 'info',
             'text-ok': line.kind === 'ok',
             'text-danger': line.kind === 'error',
-            'text-ink': line.kind === 'out',
+            'text-ink': line.kind === 'out' || line.kind === 'prompt',
           }"
         >
           <template v-if="line.kind === 'prompt'">
-            <span class="text-faint">❯ </span>{{ line.text }}
+            <span
+              class="select-none text-accent"
+              aria-hidden="true"
+            >❯ </span>{{ line.text }}
           </template>
           <template v-else>
             {{ line.text }}
@@ -537,37 +584,58 @@ onBeforeUnmount(() => {
           v-if="lines.length === 0"
           class="text-[12.5px] text-faint"
         >
-          输入 help 查看命令。命令走实例的常驻 SSE，结果异步返回。
+          输入 help 查看可用命令。
         </p>
       </div>
 
-      <div class="flex items-center gap-2 border-t border-line px-3 py-2 font-mono text-[13px]">
-        <span class="text-accent">❯</span>
+      <form
+        class="flex items-center gap-2 border-t border-line px-3 py-2 font-mono text-[13px] transition focus-within:bg-soft/30 focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)]"
+        @submit.prevent="submit"
+      >
+        <span
+          class="select-none text-accent"
+          aria-hidden="true"
+        >❯</span>
+        <label
+          class="sr-only"
+          for="instance-command-input"
+        >命令输入</label>
         <input
+          id="instance-command-input"
           ref="inputEl"
           v-model="draft"
+          name="command"
           class="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-faint"
-          :placeholder="target ? '输入命令，help 查看列表' : '先选择一个实例'"
-          :disabled="!target"
+          placeholder="输入命令，help 查看列表"
           autocomplete="off"
+          autocapitalize="off"
           spellcheck="false"
-          @keydown.enter.prevent="submit"
           @keydown.up.prevent="historyPrev"
           @keydown.down.prevent="historyNext"
           @keydown.tab.prevent="complete"
         >
         <button
-          class="btn btn-sm"
-          :disabled="!target || !draft.trim()"
-          @click="submit"
+          type="submit"
+          class="btn btn-primary btn-sm"
+          :disabled="!draft.trim()"
         >
           发送
         </button>
-      </div>
-    </section>
+      </form>
 
-    <p class="text-[11.5px] leading-relaxed text-faint">
-      下发不等于执行成功：回执由插件异步上报，12 秒内没回来会标记超时。关闭页面即断开实时通道，已下发但未回执的命令不会补发。
-    </p>
+      <footer class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-soft/30 px-3 py-1.5 text-[11.5px] text-faint">
+        <span class="inline-flex items-center gap-1">
+          <kbd class="rounded border border-line bg-card px-1 font-mono text-[10.5px] text-dim">↑</kbd>
+          <kbd class="rounded border border-line bg-card px-1 font-mono text-[10.5px] text-dim">↓</kbd>
+          历史
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd class="rounded border border-line bg-card px-1 font-mono text-[10.5px] text-dim">Tab</kbd>
+          补全
+        </span>
+        <span>Enter 发送</span>
+        <span class="ml-auto">回执异步返回，12 秒未回执记为超时</span>
+      </footer>
+    </section>
   </div>
 </template>

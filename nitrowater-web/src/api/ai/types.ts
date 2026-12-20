@@ -282,11 +282,22 @@ export interface AgentStep {
  */
 export type AgentRenderPolicy = 'FULL' | 'COMPACT' | 'EXCLUDED'
 
+/** Token usage of one agent turn (wire shape of the {@code usage} field on {@code done} and stored messages). */
+export interface AgentUsage {
+  inputTokens: number
+  outputTokens: number
+  totalTokens: number
+  /** True when the provider omitted usage metadata and the numbers are character-based estimates. */
+  estimated: boolean
+}
+
 /** How the model ended the turn. */
 export interface AgentDoneMeta {
   finishReason: string | null
   /** True when the provider stopped because the token limit was reached. */
   truncated: boolean
+  /** Token usage settled for this turn, or {@code null} on older servers. */
+  usage: AgentUsage | null
 }
 
 /** Callbacks for one streamed agent turn. */

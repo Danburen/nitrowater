@@ -50,6 +50,18 @@ public class AiMessage {
     @Column(name = "tokens", nullable = false)
     private Integer tokens = 0;
 
+    /** Prompt tokens of the turn, kept separately so the transcript can show a per-request usage chip. */
+    @Column(name = "input_tokens", nullable = false, columnDefinition = "bigint UNSIGNED")
+    private Long inputTokens = 0L;
+
+    /** Completion tokens of the turn (provider-reported or estimated). */
+    @Column(name = "output_tokens", nullable = false, columnDefinition = "bigint UNSIGNED")
+    private Long outputTokens = 0L;
+
+    /** True when the provider omitted usage metadata and the token counts are estimates. */
+    @Column(name = "usage_estimated", nullable = false, columnDefinition = "tinyint(1)")
+    private Boolean usageEstimated = false;
+
     @Column(name = "sources_json", columnDefinition = "text")
     private String sourcesJson;
 

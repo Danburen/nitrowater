@@ -16,6 +16,7 @@ import cn.nitrowater.server.service.ai.model.agent.AgentStreamHandle;
 import cn.nitrowater.server.service.ai.model.agent.AgentTrace;
 import cn.nitrowater.server.service.ai.model.agent.AiAgentService;
 import cn.nitrowater.server.service.ai.model.agent.PreparedAgent;
+import cn.nitrowater.server.service.ai.model.usage.AiTokenUsage;
 import cn.nitrowater.server.service.ai.ops.AiAdminSettingsService;
 import cn.nitrowater.server.service.ai.ops.AiModerationService;
 import cn.nitrowater.server.config.ai.AiProperties;
@@ -140,7 +141,8 @@ public class AgentTurnService {
                     text, answer.sources(),
                     answer.tools(),
                     answer.skills(),
-                    answer.grounded()
+                    answer.grounded(),
+                    answer.usage()
             );
         } catch (RuntimeException ex) {
             conversationService.fail(turn.conversation(), message(ex));
@@ -260,9 +262,10 @@ public class AgentTurnService {
                     ScreenedAnswer screened = moderation.screenAnswer(uid,
                             turn.conversation().getUuid(), raw);
                     String text = screened.text();
+                    AiTokenUsage usage = prepared.usageSession().finish();
                     conversationService.finish(turn.conversation(), text,
                             trace.sources(), trace.calls(), trace.skills(), chatModel,
-                            prepared.usageSession().finish(), screened.masked(), continuing);
+                            usage, screened.masked(), continuing);
                     autoCompact(uid, turn.conversation().getUuid());
                     if (handle.clientGone()) {
                         return;
@@ -275,7 +278,7 @@ public class AgentTurnService {
                     // The live step cards already showed the process; the aggregated trace is sent
                     // once at the end, where it becomes the persisted "process" row of the bubble.
                     sendTraces(sink, trace);
-                    sink.send("done", donePayload(finishReason.get()));
+                    sink.send("done", donePayload(finishReason.get(), usage));
                     sink.complete();
                 }).subscribeOn(Schedulers.boundedElastic()))
                 .doOnError(error -> Mono.fromRunnable(() -> {
@@ -330,12 +333,27 @@ public class AgentTurnService {
 
     /**
      * @param finishReason provider stop reason, or {@code null} when the provider omitted it
-     * @return {@code {finishReason, truncated}}; {@code truncated} is true on a token limit stop
+     * @param usage        settled usage of this turn
+     * @return {@code {finishReason, truncated, usage}}; {@code truncated} is true on a token limit stop
      */
-    private static Map<String, Object> donePayload(String finishReason) {
+    private static Map<String, Object> donePayload(String finishReason, AiTokenUsage usage) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("finishReason", finishReason);
         payload.put("truncated", "length".equalsIgnoreCase(finishReason));
+        payload.put("usage", usagePayload(usage));
+        return payload;
+    }
+
+    /**
+     * @param usage settled turn usage
+     * @return wire shape {@code {inputTokens, outputTokens, totalTokens, estimated}}
+     */
+    private static Map<String, Object> usagePayload(AiTokenUsage usage) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("inputTokens", usage.inputTokens());
+        payload.put("outputTokens", usage.outputTokens());
+        payload.put("totalTokens", usage.totalTokens());
+        payload.put("estimated", usage.estimated());
         return payload;
     }
 

@@ -153,6 +153,9 @@ class ConversationServiceTest {
         AiMessage previous = mock(AiMessage.class);
         when(previous.getContent()).thenReturn("part one ");
         when(previous.getTokens()).thenReturn(10);
+        when(previous.getInputTokens()).thenReturn(20L);
+        when(previous.getOutputTokens()).thenReturn(10L);
+        when(previous.getUsageEstimated()).thenReturn(false);
         when(previous.getSourcesJson()).thenReturn(JsonUtil.toJson(List.of(
                 new DocSource(1, "doc", "Title", "Section", "path.md", "/docs/one", 0.9, "one"))));
         when(previous.getSkillsJson()).thenReturn(JsonUtil.toJson(List.of("search")));
@@ -167,6 +170,9 @@ class ConversationServiceTest {
 
         verify(previous).setContent("part one part two");
         verify(previous).setTokens(17);
+        verify(previous).setInputTokens(25L);
+        verify(previous).setOutputTokens(17L);
+        verify(previous).setUsageEstimated(false);
         ArgumentCaptor<String> sources = ArgumentCaptor.forClass(String.class);
         verify(previous).setSourcesJson(sources.capture());
         // The reused number 1 belongs to the first half, so the continuation's citation is moved up.
@@ -194,6 +200,9 @@ class ConversationServiceTest {
         verify(messages).save(saved.capture());
         assertThat(saved.getValue().getSkillsJson()).contains("searchDocs");
         assertThat(saved.getValue().getModerated()).isFalse();
+        assertThat(saved.getValue().getInputTokens()).isEqualTo(3L);
+        assertThat(saved.getValue().getOutputTokens()).isEqualTo(4L);
+        assertThat(saved.getValue().getUsageEstimated()).isFalse();
     }
 
     /**

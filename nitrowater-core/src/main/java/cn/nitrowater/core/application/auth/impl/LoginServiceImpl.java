@@ -94,8 +94,7 @@ public class LoginServiceImpl implements LoginService {
             throw e;
         }
         redisHelper.del(shortFailKey);
-        // TODO(SSO): stats recording / login ban check / online last-active update cut — business
-        // services not migrated yet.
+        // TODO(SSO): stats recording and last-active update not migrated yet.
         return new LoginResult(u);
     }
 
@@ -109,9 +108,7 @@ public class LoginServiceImpl implements LoginService {
                 ? AuthIdentifierUtil.normalizeEmail(body.getTarget())
                 : AuthIdentifierUtil.normalizePhone(body.getTarget());
 
-        // Prove control of the target FIRST. A code is only ever sent for registered, code-login
-        // eligible, active accounts, so this makes every rejected target look like a bad code
-        // instead of an account-existence / status oracle.
+        // Verify the code first so rejected targets do not reveal account existence/status.
         verificationService.verifyCode(normalized, VerifyScene.LOGIN, channel, verifyUuidKey, body.getCode());
 
         Long userUid;
@@ -128,8 +125,7 @@ public class LoginServiceImpl implements LoginService {
         if (u.getAccountStatus() != AccountStatus.ACTIVE) {
             throw new AuthException(AuthCode.ACCOUNT_DISABLED);
         }
-        // TODO(SSO): stats recording / login ban check / online last-active update cut — business
-        // services not migrated yet.
+        // TODO(SSO): stats recording and last-active update not migrated yet.
         return new LoginResult(u);
     }
 

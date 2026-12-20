@@ -63,6 +63,12 @@ spring:
         speech: none
         transcription: none
     openai:
+      # Spring AI 2.1.1 also auto-configures a "decision" model. It is unused here, but still
+      # instantiated at startup and requires its own credential (unlike chat/embedding it does not
+      # fall back to a shared key), so reuse the chat key to keep the context bootable.
+      decision:
+        api-key: ${AI_CHAT_API_KEY:${DEEPSEEK_API_KEY:not-configured}}
+        base-url: ${AI_CHAT_BASE_URL:https://api.deepseek.com}
       # Chat and embedding resolve their own keys below; no shared fallback is needed here.
       chat:
         api-key: ${AI_CHAT_API_KEY:${DEEPSEEK_API_KEY:not-configured}}

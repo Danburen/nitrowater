@@ -9,9 +9,7 @@ declare module 'vue-router' {
   }
 }
 
-// Both /login and /register are forwarded by Spring to /auth/index.html. History mode
-// lets the SPA keep the real URLs (and therefore the `error` / `redirect` query
-// parameters) while the server only needs two explicit mappings.
+// History mode keeps /login and /register URLs (and their query params) intact.
 const router = createRouter({
   history: createWebHistory(),
   routes: [

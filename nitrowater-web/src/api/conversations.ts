@@ -6,7 +6,7 @@
  */
 import { apiFetch } from '../auth/bff'
 import { readJson } from './envelope'
-import type { AiSource, AiToolCall } from './ai'
+import type { AgentUsage, AiSource, AiToolCall } from './ai'
 
 /** A conversation as returned by the list endpoint. */
 export interface ServerConversation {
@@ -29,6 +29,8 @@ export interface ServerMessage {
   /** Skills loaded by the turn; persisted so the process trace survives a reload. */
   skills: string[]
   model: string | null
+  /** Token usage of the assistant turn; absent on user / error / legacy rows. */
+  usage?: AgentUsage | null
   /** True when the stored answer was masked by the content gate. */
   moderated?: boolean
   createdAt: string

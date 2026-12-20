@@ -72,7 +72,7 @@ public class AliyunSmsCodeSender extends AbstractRedisCodeSender {
             missing.add("ALIYUN_SMS_TEMPLATE_CODE");
         }
         if (!missing.isEmpty()) {
-            // Environment variable names, not Spring keys: they are what an operator has to fill.
+            // Missing config degrades to logging; never keep this mode in production.
             log.warn("Aliyun SMS is not configured (missing {}); verification codes will be LOGGED, "
                     + "not sent. These are process environment variables, read once at startup - set "
                     + "them and restart this service to enable real delivery. Never keep this mode in "

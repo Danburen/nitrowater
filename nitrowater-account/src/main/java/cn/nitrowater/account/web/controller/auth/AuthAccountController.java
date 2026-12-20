@@ -96,8 +96,7 @@ public class AuthAccountController {
         VerifyChannel channel = resolveChannel(uid, body.getChannel());
         String target = targetFor(uid, channel);
         CodeResult result = verificationService.sendCodeForAuthenticated(target, channel, body.getScene());
-        // The key travels in the body, not a cookie: the BFF drops downstream Set-Cookie by design,
-        // so a cookie-based key never reaches the browser and the verify step would always fail.
+        // The key is returned in the body because BFF drops downstream Set-Cookie.
         return ApiResponse.success(new ReAuthKeyVo(result.getKey()));
     }
 

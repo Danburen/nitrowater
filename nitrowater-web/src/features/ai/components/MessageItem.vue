@@ -10,6 +10,7 @@ import type { ChatMessage, LiveStep } from '../types'
 import MarkdownContent from './MarkdownContent.vue'
 import ToolTrace from './ToolTrace.vue'
 import AgentLiveSteps from './AgentLiveSteps.vue'
+import MessageUsage from './MessageUsage.vue'
 import SvgIcon from '../../../shared/ui/SvgIcon.vue'
 
 const props = defineProps<{
@@ -194,6 +195,12 @@ async function copy(): Promise<void> {
           重新生成
         </button>
       </div>
+
+      <MessageUsage
+        v-if="!isUser && message.usage"
+        :usage="message.usage"
+        class="mt-0.5"
+      />
 
       <ToolTrace
         v-if="!isUser && message.skills.length"

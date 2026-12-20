@@ -10,6 +10,7 @@ import { apiFetch } from '../../auth/bff'
 import { ResponseCode } from '../codes'
 import { codeFor, getJson, isQuotaRejection, messageFor } from '../http'
 import type {
+  AgentUsage,
   AiDailyUsage,
   AiSource,
   AiStatus,
@@ -174,11 +175,34 @@ function dispatchAgent(event: string, payload: string, handlers: AgentStreamHand
       const parsed = JSON.parse(payload) as { message?: string; code?: string }
       handlers.onError?.(parsed.message ?? 'Agent 执行出错', parsed.code)
     } else if (event === 'done') {
-      const parsed = JSON.parse(payload) as { finishReason?: string | null; truncated?: boolean }
-      handlers.onDone?.({ finishReason: parsed.finishReason ?? null, truncated: parsed.truncated === true })
+      const parsed = JSON.parse(payload) as {
+        finishReason?: string | null
+        truncated?: boolean
+        usage?: unknown
+      }
+      handlers.onDone?.({
+        finishReason: parsed.finishReason ?? null,
+        truncated: parsed.truncated === true,
+        usage: readUsage(parsed.usage),
+      })
     }
   } catch {
     // Ignore malformed frames.
+  }
+}
+
+/** Narrows a wire usage object, tolerating older servers that predate the field. */
+function readUsage(value: unknown): AgentUsage | null {
+  if (!value || typeof value !== 'object') return null
+  const item = value as Partial<AgentUsage>
+  const inputTokens = typeof item.inputTokens === 'number' && item.inputTokens > 0 ? item.inputTokens : 0
+  const outputTokens = typeof item.outputTokens === 'number' && item.outputTokens > 0 ? item.outputTokens : 0
+  if (inputTokens === 0 && outputTokens === 0) return null
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    estimated: item.estimated === true,
   }
 }
 

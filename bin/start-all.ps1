@@ -42,6 +42,37 @@ $ErrorActionPreference = 'Stop'
 
 $WebDir = Join-Path $RepoRoot 'nitrowater-web'
 
+# Some npm-global pnpm installs ship a broken pnpm.cmd shim on Windows (it points at the
+# extensionless shell script). Gradle calls `cmd /c pnpm`, so repair that by adding a tiny
+# pnpm.cmd shim that runs the same pnpm via node's pnpm.mjs. If no usable pnpm exists at all,
+# callers can still build backend jars with -PskipAdminUi -PskipAuthUi.
+function Initialize-PnpmCommand {
+    & cmd /c pnpm --version *> $null
+    if ($LASTEXITCODE -eq 0) { return $true }
+
+    $pnpmCmd = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
+    $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $nodeCmd) { $nodeCmd = Get-Command node -ErrorAction SilentlyContinue }
+    if ($pnpmCmd -and $nodeCmd) {
+        $base = Split-Path -Parent $pnpmCmd.Source
+        $mjs = Join-Path $base 'node_modules\pnpm\bin\pnpm.mjs'
+        if (Test-Path -LiteralPath $mjs) {
+            $shimDir = Join-Path $RunDir 'pnpm-shim'
+            New-Item -ItemType Directory -Path $shimDir -Force | Out-Null
+            $shim = Join-Path $shimDir 'pnpm.cmd'
+            $lines = @('@echo off', ('"' + $nodeCmd.Source + '" "' + $mjs + '" %*'))
+            Set-Content -LiteralPath $shim -Value $lines -Encoding ascii
+            $env:PATH = "$shimDir;$env:PATH"
+            & cmd /c pnpm --version *> $null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Warn 'pnpm shim on PATH is broken; using temporary shim in bin\.run\pnpm-shim'
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
 $useWindowed = -not $Hidden
 if ($Windowed -and $Hidden) {
     Write-Err '-Windowed and -Hidden are mutually exclusive'
@@ -79,9 +110,14 @@ if ($SkipBuild) {
 }
 else {
     Write-Step 'backend build (bootJar)'
-    $tasks = @($Services | ForEach-Object { ":$($_.Module):bootJar" })
+    $gradleArgs = @($Services | ForEach-Object { ":$($_.Module):bootJar" })
+    if (-not (Initialize-PnpmCommand)) {
+        Write-Warn 'pnpm unavailable: skipping account UI build (-PskipAdminUi -PskipAuthUi); existing static UI files are packed as-is'
+        $gradleArgs += @('-PskipAdminUi', '-PskipAuthUi')
+    }
+    $gradleArgs += '--console=plain'
     Push-Location $RepoRoot
-    try { & $Gradlew @tasks --console=plain } finally { Pop-Location }
+    try { & $Gradlew @gradleArgs } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { Write-Err "gradle bootJar failed (exit $LASTEXITCODE)"; exit 1 }
     Write-Ok 'jars rebuilt (build\libs\app.jar per module)'
 }
@@ -155,3 +191,5 @@ if ($failed.Count -gt 0) {
     Write-Err ('failed: ' + ($failed -join ', '))
     exit 1
 }
+
+pause

@@ -91,33 +91,22 @@ public class VerificationServiceImpl implements VerificationService {
 
     @Override
     public CodeResult sendCodeForAnonymous(SendCodeReq dto) {
-        // White list for anonymous, only allow login, register, forgot-password
+        // Anonymous scenes: login, register, forgot-password.
         if(! List.of(VerifyScene.LOGIN, VerifyScene.REGISTER, VerifyScene.FORGOT_PASSWORD).contains(dto.getScene())) {
             throw new InvalidVerifySceneException();
         }
         VerifyChannel channel = dto.getChannel();
-        // Both channels are valid for REGISTER: the email code proves an email registration the
-        // same way an SMS code proves a phone one. Anonymous sends stay gated by the captcha and
-        // the per-IP / per-target limits enforced by the controller and this service.
+        // both channels are valid for REGISTER; anonymous sends are gated by captcha and rate limits.
         String target = channel == VerifyChannel.EMAIL
                 ? AuthIdentifierUtil.normalizeEmail(dto.getTarget())
                 : AuthIdentifierUtil.normalizePhone(dto.getTarget());
 
         boolean registered = isTargetRegistered(target, channel);
-        // Login with an unknown target answers instead of pretending to send: the silent success
-        // left the user waiting for an SMS that never came, then locked them out after five bad
-        // attempts. Only "no account" is revealed — a suspended or password-only account still
-        // takes the silent path below, so this cannot probe account status. No per-target cooldown
-        // is recorded here: that limiter is keyed by target alone (not by scene), so it would block
-        // the registration the user is being sent to; the captcha and the per-IP bucket still bound
-        // how fast anyone can probe.
+        // reveal "no account" on LOGIN so users can register; suspended/password-only accounts stay silent.
         if (dto.getScene() == VerifyScene.LOGIN && !registered) {
             throw new BizException(BaseResponseCode.VERIFY_TARGET_NOT_REGISTERED);
         }
-        // Decide whether a code may actually be sent, without telling the caller why not:
-        //  - LOGIN: the account must exist, be ACTIVE, and not be a password-only SYSTEM/TEST one.
-        //  - REGISTER: the phone/email must still be free (no point spending an SMS on a taken one).
-        //  - FORGOT_PASSWORD: the target must exist.
+        // send only when the target is eligible for the scene; otherwise fall through to silent success.
         boolean shouldSend = switch (dto.getScene()) {
             case LOGIN -> registered && isCodeLoginAllowed(target, channel);
             case REGISTER -> !registered;
@@ -125,9 +114,7 @@ public class VerificationServiceImpl implements VerificationService {
             default -> false;
         };
         if (!shouldSend) {
-            // Return 200 with a throwaway key. The caller cannot distinguish "unregistered" from
-            // "suspended" or "password-only account", which is deliberate. Record the same cooldown
-            // so a browser cannot hammer the lookup path either.
+            // return 200 with a throwaway key (no account-state leak) and record the cooldown.
             recordTargetRateLimit(target, channel);
             return CodeResult.builder()
                     .sendSuccess(true)
@@ -240,8 +227,7 @@ public class VerificationServiceImpl implements VerificationService {
 
     @Override
     public void verifyCode(String target, VerifyScene scene, VerifyChannel channel, String key, String code) {
-        // Normalize once: the send path keys the 1m/1h limiters by the normalized target, so the
-        // failed-attempt counter must use the same value or formatting variants would bypass it.
+        // Normalize once so formatting variants share the same failed-attempt counter.
         String normalized = channel == VerifyChannel.EMAIL
                 ? AuthIdentifierUtil.normalizeEmail(target)
                 : AuthIdentifierUtil.normalizePhone(target);

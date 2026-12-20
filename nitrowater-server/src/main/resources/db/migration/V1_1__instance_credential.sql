@@ -8,6 +8,8 @@
 -- Note: the V1 baseline comment mentions folded-in V1_1..V1_4 (skills_json etc.); those files were
 --   deleted and merged into V1, so version 1.1 is currently free. A dev database that still keeps
 --   the pre-fold V1_1 history row must drop the schema and let Flyway replay.
+-- Note: V1_2 (per-message token usage) was folded into this file before release; the ALTER on
+--   ai_message sits at the end of this script so fresh replays get both changes.
 -- ============================================================
 
 -- User-level api-key. Only the SHA-256 hash is stored; the key is NOT bound to an instance id.
@@ -62,3 +64,12 @@ CREATE TABLE instance_command_audit (
   UNIQUE KEY uk_instance_command_audit_id (command_id),
   KEY idx_instance_command_audit_instance (instance_id, issued_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Command audit (metadata only, no params / status)';
+
+-- ------------------------------------------------------------
+-- Per-message token usage for the NitroBot transcript (folded from V1_2).
+-- Existing rows default to 0/0/false, so old assistant messages simply render without a usage chip.
+-- ------------------------------------------------------------
+ALTER TABLE ai_message
+  ADD COLUMN input_tokens    BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Prompt tokens of the turn (provider-reported or estimated)' AFTER tokens,
+  ADD COLUMN output_tokens   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Completion tokens of the turn (provider-reported or estimated)' AFTER input_tokens,
+  ADD COLUMN usage_estimated TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '1=provider omitted usage metadata; the stored numbers are character-based estimates' AFTER output_tokens;

@@ -1,6 +1,7 @@
 package cn.nitrowater.server.service.ai.model.agent;
 
 import cn.nitrowater.server.service.ai.model.rag.DocSource;
+import cn.nitrowater.server.service.ai.model.usage.AiTokenUsage;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ import java.util.List;
  * @param tools tool calls in execution order
  * @param skills skills loaded during the turn
  * @param grounded whether any evidence was collected
+ * @param usage token usage of the turn
  */
 public record AgentTurnResult(
         String conversationUuid,
@@ -20,5 +22,6 @@ public record AgentTurnResult(
         List<DocSource> sources,
         List<ToolCall> tools,
         List<String> skills,
-        boolean grounded) {
+        boolean grounded,
+        AiTokenUsage usage) {
 }

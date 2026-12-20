@@ -15,6 +15,7 @@ import java.util.List;
  * @param tools tool calls in execution order
  * @param skills skills loaded during the turn
  * @param grounded whether any evidence was collected
+ * @param usage token usage of the turn
  */
 public record AiAgentResp(
         String conversationUuid,
@@ -22,7 +23,8 @@ public record AiAgentResp(
         List<DocSource> sources,
         List<ToolCall> tools,
         List<String> skills,
-        boolean grounded) {
+        boolean grounded,
+        AiTokenUsageResp usage) {
 
     /**
      * @param result service turn result
@@ -30,6 +32,6 @@ public record AiAgentResp(
      */
     public static AiAgentResp from(AgentTurnResult result) {
         return new AiAgentResp(result.conversationUuid(), result.answer(), result.sources(),
-                result.tools(), result.skills(), result.grounded());
+                result.tools(), result.skills(), result.grounded(), AiTokenUsageResp.from(result.usage()));
     }
 }

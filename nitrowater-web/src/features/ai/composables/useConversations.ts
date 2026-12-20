@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import * as api from '../../../api/conversations'
 import type { ServerMessage } from '../../../api/conversations'
+import type { AgentUsage } from '../../../api/ai'
 import type { ChatMessage } from '../types'
 
 /** One conversation in the sidebar. `id` is the server uuid when signed in, a local id otherwise. */
@@ -226,7 +227,14 @@ function toChatMessage(message: ServerMessage): ChatMessage {
     grounded: (message.sources?.length ?? 0) > 0,
     error: message.role === 'error' ? message.content : null,
     moderated: message.moderated === true ? true : undefined,
+    usage: normalizeUsage(message.usage),
   }
+}
+
+/** Keeps a stored usage payload only when it carries a usable token count. */
+function normalizeUsage(value: AgentUsage | null | undefined): AgentUsage | undefined {
+  if (!value || value.totalTokens <= 0) return undefined
+  return value
 }
 
 function find(id: string | null): Conversation | null {
