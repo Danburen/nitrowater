@@ -84,9 +84,9 @@ public class SecurityConfig {
 
         http
                 .authorizeHttpRequests(a -> a
-                        // ASYNC / ERROR are continuations of an already-authorized request. The SSE
-                        // relays (/api/ui/stream, /api/public/instance/commands/stream) end through
-                        // an async dispatch where the session is no longer present; without this the
+                        // ASYNC / ERROR are continuations of an already-authorized request. The
+                        // command SSE relay (/api/public/instance/commands/stream) ends through an
+                        // async dispatch where the session is no longer present; without this the
                         // finished stream would be denied after its response was committed.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         // Anonymous public endpoints are reachable without a session. Abuse is

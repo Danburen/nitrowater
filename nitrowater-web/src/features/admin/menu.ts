@@ -29,8 +29,7 @@ export interface AdminMenuItem {
 export const ADMIN_MENU: readonly AdminMenuItem[] = [
   { path: '/admin/plugins', label: '插件管理', icon: Files },
   { path: '/admin/resources', label: '资源管理', icon: FolderOpened },
-  { path: '/admin/instances', label: '实例凭据', icon: Connection },
-  { path: '/admin/instance-ops', label: '实例运营', icon: DataLine },
+  { path: '/admin/instances', label: '实例管理', icon: Connection },
   {
     path: '/admin/ai',
     label: 'AI 助手',

@@ -1,5 +1,11 @@
 # VeloChatX ↔ nitrowater 远程监控对接方案（N 侧落地设计）
 
+> **现状更新（2026-12）**：与 VeloChatX 侧精简对齐，NitroWater 已移除周期状态上报（`/status`）、
+> 浏览器 SSE（`/api/ui/stream`）、命令终端/通用命令下发、实例运营统计、命令审计与 API Key
+> scope 权限模型；个人中心 `/account` 以左侧栏承载账号设置、API Key 管理列表（`/account/keys`）
+> 与实例管理（`/account/instances`），实例卡片仅根据只读 `status` RPC 展示四个字段。
+> 下文为原始设计记录，已删除/变更的端点以本节和实际代码为准。
+
 > 目标：把 `VeloChatX/docs/remote-monitoring-plan.md` 的协议落到 nitrowater 现有工程里。
 > 结论：后端业务全部放 **nitrowater-server**（业务库/Redis/SSE 都在这里），**BFF 只加薄代理**，
 > **前端加 key 管理 + 实例注册表 + 监控页**。不改 SSO / account / resource。

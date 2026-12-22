@@ -13,7 +13,6 @@ import { toast } from '../../shared/ui/toast'
 import AdminPage from './components/AdminPage.vue'
 import AdminFilterCard from './components/AdminFilterCard.vue'
 import {
-  INSTANCE_SCOPES,
   instanceIssueCredential,
   instanceListCredentials,
   instanceListInstances,
@@ -45,7 +44,6 @@ const issueOpen = ref(false)
 const issueForm = reactive({
   remark: '',
   ownerUid: '' as string,
-  scopes: ['telemetry:write', 'rpc:execute'] as string[],
 })
 const issuedKey = ref('')
 
@@ -124,7 +122,6 @@ function onExpand(row: InstanceCredential, expanded: InstanceCredential[] | bool
 function openIssue(): void {
   issueForm.remark = ''
   issueForm.ownerUid = ''
-  issueForm.scopes = ['telemetry:write', 'rpc:execute']
   issueOpen.value = true
 }
 
@@ -136,7 +133,6 @@ async function submitIssue(): Promise<void> {
     const result = await instanceIssueCredential({
       remark: issueForm.remark.trim() || null,
       ownerUid: ownerUid ? Number(ownerUid) : null,
-      scopes: issueForm.scopes,
     })
     issueOpen.value = false
     issuedKey.value = result.apiKey
@@ -160,14 +156,14 @@ async function copyKey(): Promise<void> {
 
 async function revoke(row: InstanceCredential): Promise<void> {
   if (!(await confirm({
-    title: '吊销凭据',
-    message: `吊销 ${row.keyPrefix}…${row.keyLast4}？已绑定的实例会立即停止鉴权。`,
-    confirmText: '吊销',
+    title: '销毁 API Key',
+    message: `销毁 ${row.keyId}？已绑定的实例会立即停止鉴权。`,
+    confirmText: '销毁',
     danger: true,
   }))) return
   try {
     await instanceRevokeCredential(row.id)
-    toast.success('凭据已吊销')
+    toast.success('API Key 已销毁')
     await load()
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e))
@@ -226,8 +222,8 @@ onMounted(() => {
 
 <template>
   <AdminPage
-    title="VeloChatX 实例凭据"
-    description="一把 key 确定所属用户，最多绑定 3 台机器；机器 UUID 由插件首次心跳自行登记。"
+    title="VeloChatX 实例管理"
+    description="管理实例 API Key 与绑定实例；一把 key 确定所属用户，最多绑定 3 台机器，机器 UUID 由插件首次心跳自行登记。"
   >
     <template #actions>
       <el-button
@@ -265,12 +261,8 @@ onMounted(() => {
             label="有效"
           />
           <el-option
-            value="ROTATED"
-            label="已轮换"
-          />
-          <el-option
             value="REVOKED"
-            label="已吊销"
+            label="已销毁"
           />
         </el-select>
       </el-form-item>
@@ -352,44 +344,27 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column
-          prop="keyId"
-          label="kid"
+          prop="remark"
+          label="名称"
           min-width="150"
           show-overflow-tooltip
         />
         <el-table-column
-          label="凭据"
-          min-width="150"
-        >
-          <template #default="{ row }">
-            <code>{{ row.keyPrefix }}…{{ row.keyLast4 }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="权限"
-          min-width="180"
-        >
-          <template #default="{ row }">
-            <el-tag
-              v-for="scope in row.scopes"
-              :key="scope"
-              size="small"
-              class="mr-1"
-            >
-              {{ scope }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          prop="keyId"
+          label="kid"
+          min-width="190"
+          show-overflow-tooltip
+        />
         <el-table-column
           label="状态"
           width="100"
         >
           <template #default="{ row }">
             <el-tag
-              :type="row.status === 'ACTIVE' ? 'success' : row.status === 'REVOKED' ? 'danger' : 'warning'"
+              :type="row.status === 'ACTIVE' ? 'success' : 'danger'"
               size="small"
             >
-              {{ row.status }}
+              {{ row.status === 'ACTIVE' ? '有效' : '已销毁' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -429,7 +404,7 @@ onMounted(() => {
               :disabled="row.status === 'REVOKED'"
               @click="revoke(row as InstanceCredential)"
             >
-              吊销
+              销毁
             </el-button>
           </template>
         </el-table-column>
@@ -466,17 +441,6 @@ onMounted(() => {
             v-model="issueForm.ownerUid"
             placeholder="可选；留空则不绑定用户"
           />
-        </el-form-item>
-        <el-form-item label="权限">
-          <el-checkbox-group v-model="issueForm.scopes">
-            <el-checkbox
-              v-for="scope in INSTANCE_SCOPES"
-              :key="scope.value"
-              :value="scope.value"
-            >
-              {{ scope.label }}（{{ scope.value }}）
-            </el-checkbox>
-          </el-checkbox-group>
         </el-form-item>
       </el-form>
       <template #footer>

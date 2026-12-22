@@ -134,16 +134,9 @@ async function onRemoveAccount(uid: string, active: boolean): Promise<void> {
         <button
           type="button"
           class="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-ink transition hover:bg-soft"
-          @click="router.push('/my-instances')"
-        >
-          <span class="text-dim">▣</span> 我的实例
-        </button>
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] text-ink transition hover:bg-soft"
           @click="router.push('/account')"
         >
-          <span class="text-dim">◎</span> 用户中心
+          <span class="text-dim">◎</span> 个人中心
         </button>
         <button
           v-if="isAdmin"

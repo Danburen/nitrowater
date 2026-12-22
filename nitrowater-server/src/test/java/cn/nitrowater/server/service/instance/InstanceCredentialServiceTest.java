@@ -11,10 +11,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
-import static cn.nitrowater.server.infra.enums.InstanceScope.RPC_EXECUTE;
-import static cn.nitrowater.server.infra.enums.InstanceScope.TELEMETRY_WRITE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,17 +33,12 @@ class InstanceCredentialServiceTest {
         when(rows.existsByKeyId(anyString())).thenReturn(false);
         when(rows.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        InstanceCredentialService.IssuedCredential issued = service.issue("ops", 7L,
-                Set.of(TELEMETRY_WRITE, RPC_EXECUTE));
+        InstanceCredentialService.IssuedCredential issued = service.issue("ops", 7L);
 
         assertThat(issued.rawKey()).startsWith("nw_");
         assertThat(issued.rawKey()).hasSize("nw_".length() + 43);
         assertThat(issued.credential().getKeyHash()).hasSize(64);
         assertThat(issued.credential().getKeyHash()).isNotEqualTo(issued.rawKey());
-        assertThat(issued.credential().getKeyPrefix()).isEqualTo(
-                "nw_" + issued.rawKey().substring("nw_".length(), "nw_".length() + 4));
-        assertThat(issued.credential().getKeyLast4()).isEqualTo(issued.rawKey().substring(issued.rawKey().length() - 4));
-        assertThat(issued.credential().getScopes()).isEqualTo("telemetry:write,rpc:execute");
         assertThat(issued.credential().getStatus()).isEqualTo(InstanceCredentialStatus.ACTIVE);
 
         ArgumentCaptor<InstanceCredential> saved = ArgumentCaptor.forClass(InstanceCredential.class);
@@ -95,6 +87,20 @@ class InstanceCredentialServiceTest {
     }
 
     @Test
+    void renameTrimsAndClearsTheNote() {
+        InstanceCredential row = issue().credential();
+        row.setId(9L);
+        when(rows.findById(9L)).thenReturn(Optional.of(row));
+        when(rows.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        InstanceCredential renamed = service.rename(9L, "  主服 Velocity  ");
+        assertThat(renamed.getRemark()).isEqualTo("主服 Velocity");
+
+        InstanceCredential cleared = service.rename(9L, "   ");
+        assertThat(cleared.getRemark()).isNull();
+    }
+
+    @Test
     void revokeRetiresTheKeysInstances() {
         InstanceCredential row = issue().credential();
         row.setId(5L);
@@ -115,6 +121,6 @@ class InstanceCredentialServiceTest {
     private InstanceCredentialService.IssuedCredential issue() {
         when(rows.existsByKeyId(anyString())).thenReturn(false);
         when(rows.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        return service.issue(null, null, Set.of());
+        return service.issue(null, null);
     }
 }

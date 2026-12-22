@@ -7,6 +7,7 @@ import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
 import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.service.instance.InstanceCredentialService;
 import cn.nitrowater.server.service.instance.InstanceRegistryService;
+import cn.nitrowater.server.web.dto.InstanceCredentialRenameReq;
 import cn.nitrowater.server.web.dto.InstanceRenameReq;
 import cn.nitrowater.server.web.dto.UiCredentialIssueReq;
 import cn.nitrowater.server.web.vo.InstanceCredentialIssueResp;
@@ -75,7 +76,7 @@ public class UiInstanceCredentialController {
     /**
      * Issues a key owned by the caller. The plaintext is returned only in this response.
      *
-     * @param request issuance payload (remark + scopes; never an owner uid)
+     * @param request issuance payload (remark only; never an owner uid)
      * @param auth    browser session
      * @return the masked credential plus the one-time plaintext key
      */
@@ -85,7 +86,7 @@ public class UiInstanceCredentialController {
             @Valid @RequestBody UiCredentialIssueReq request, Authentication auth) {
         long uid = CurrentUser.requireUid(auth);
         return ApiResponse.success(InstanceCredentialIssueResp.from(
-                credentialService.issue(request.remark(), uid, request.toScopes())));
+                credentialService.issue(request.remark(), uid)));
     }
 
     /**
@@ -99,6 +100,24 @@ public class UiInstanceCredentialController {
     public ApiResponse<InstanceCredentialResp> revoke(@PathVariable Long id, Authentication auth) {
         InstanceCredential credential = credentialService.requireOwned(id, CurrentUser.requireUid(auth));
         return ApiResponse.success(InstanceCredentialResp.from(credentialService.revoke(credential.getId())));
+    }
+
+    /**
+     * Renames one of the caller's keys (updates its note; blank clears it).
+     *
+     * @param id      credential primary key
+     * @param request new remark
+     * @param auth    browser session
+     * @return the updated masked credential
+     */
+    @PostMapping("/{id}/rename")
+    public ApiResponse<InstanceCredentialResp> rename(
+            @PathVariable Long id,
+            @Valid @RequestBody InstanceCredentialRenameReq request,
+            Authentication auth) {
+        InstanceCredential credential = credentialService.requireOwned(id, CurrentUser.requireUid(auth));
+        return ApiResponse.success(InstanceCredentialResp.from(
+                credentialService.rename(credential.getId(), request.remark())));
     }
 
     /**

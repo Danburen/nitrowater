@@ -49,8 +49,8 @@
 
 ## 流式响应（SSE）约定（强制）
 
-实时面全部走 SSE（`text/event-stream`）：`/api/ui/stream`（浏览器看实例）、
-`/api/public/instance/commands/stream`（插件收命令）、`/api/ai/agent/chat/stream`（agent 回答）。
+实时面全部走 SSE（`text/event-stream`）：`/api/public/instance/commands/stream`（插件收命令）、
+`/api/ai/agent/chat/stream`（agent 回答）。实例状态查询已改为按需只读 RPC，不再提供浏览器 SSE。
 
 1. **刷新粒度 = 一条逻辑消息**：一个 SSE event 刷一次。禁止按字节 / 按 8 KB / 按毫秒在传输层攒
    （表现就是"卡几分钟后一起冒出来"）；反过来，批量传输（文件、导出、打包）**不要** flush，让容器按块走。
@@ -62,9 +62,8 @@
    `HttpServletResponse#flushBuffer()`。但**任何长连接都必须有心跳**：统一用
    `web.sse.SseKeepAlive.start(scheduler, emitter, onFailure)`（20 s 注释帧），并在
    `onCompletion` / `onError` / `onTimeout` 三处取消任务 —— 漏取消就是对已完成的响应无限写注释。
-4. **状态流可合并、事件流不可合并**：`status` 只保留最新值（`InstanceSessionRegistry.latestStatus`），
-   慢消费者丢中间态而不是排队；`command` / `command_result` 必须带 `id` + `Last-Event-ID` 可重放
-   （`replayBuffer`）。连接时先推快照再推增量，别让新页面等下一个上报周期。
+4. **事件流不可合并**：`command` 帧必须带 `id` + `Last-Event-ID` 可重放
+   （`InstanceSessionRegistry.replayBuffer`）；结果由插件走 HTTP POST 回传，不占用 SSE。
 5. **超时链必须递增**：心跳 20 s < emitter 超时（实例 150 s / AI 180 s）< BFF async 与 JDK read 超时 180 s。
    改任意一段都要同步核对另外两段，否则表现为"固定几分钟断一次"。
 6. **新增 SSE 端点照抄这套骨架**：`produces = TEXT_EVENT_STREAM_VALUE`、`Cache-Control: no-store`、

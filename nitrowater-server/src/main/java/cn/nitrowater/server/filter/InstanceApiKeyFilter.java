@@ -2,8 +2,6 @@ package cn.nitrowater.server.filter;
 
 import cn.nitrowater.core.web.ApiResponseWriter;
 import cn.nitrowater.server.infra.entity.InstanceCredential;
-import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
-import cn.nitrowater.server.infra.enums.InstanceScope;
 import cn.nitrowater.server.infra.exception.InstanceCodes;
 import cn.nitrowater.server.security.InstanceAuthentication;
 import cn.nitrowater.server.service.instance.InstanceCredentialService;
@@ -21,9 +19,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -34,7 +31,7 @@ import java.util.regex.Pattern;
  * response in the project's {@code ApiResponse} shape, because they happen before any controller.</p>
  *
  * <p>The integration kill switch is checked first, before any credential lookup, so every plugin
- * request (heartbeats, reports, results and the command stream) stops with the same 503 envelope.</p>
+ * request (heartbeats, results and the command stream) stops with the same 503 envelope.</p>
  */
 @Component
 public final class InstanceApiKeyFilter extends OncePerRequestFilter {
@@ -85,15 +82,8 @@ public final class InstanceApiKeyFilter extends OncePerRequestFilter {
             return;
         }
         InstanceCredential credential = found.get();
-        Set<InstanceScope> scopes = InstanceScope.parse(credential.getScopes());
-        // A rotated key stays useful for telemetry during the grace window, but must never execute
-        // commands again; dropping the scope here is the single enforcement point.
-        if (credential.getStatus() == InstanceCredentialStatus.ROTATED) {
-            scopes.remove(InstanceScope.RPC_EXECUTE);
-        }
-        Set<GrantedAuthority> authorities = new LinkedHashSet<>();
-        authorities.add(new SimpleGrantedAuthority("ROLE_INSTANCE"));
-        scopes.forEach(scope -> authorities.add(new SimpleGrantedAuthority(scope.authority())));
+        // The integration is monitoring-only: an authenticated key always has the single instance role.
+        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_INSTANCE"));
         SecurityContextHolder.getContext()
                 .setAuthentication(new InstanceAuthentication(credential, authorities));
         credentials.markUsed(credential.getId());

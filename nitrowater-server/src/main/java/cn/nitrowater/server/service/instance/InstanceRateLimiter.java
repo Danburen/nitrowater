@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Minimal per-client floor limiter for instance heartbeat / status reports.
+ * Minimal per-client floor limiter for instance heartbeats.
  *
  * <p>Intentional in-memory and per-process: the deployment is a single server replica, and the goal is
  * only to stop a buggy plugin from flooding the API. A distributed limiter would need Redis and is

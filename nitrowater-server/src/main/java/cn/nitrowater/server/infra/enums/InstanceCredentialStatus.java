@@ -7,13 +7,11 @@ import java.util.Locale;
 /**
  * Lifecycle of a VeloChatX instance api-key. Persisted as {@code tinyint UNSIGNED}.
  *
- * <p>{@code ROTATED} is a grace state kept after a key rotation: the old key may still report
- * telemetry but is refused for command execution. Codes are append-only.</p>
+ * <p>Keys are either active or destroyed; there is no rotation/grace state.</p>
  */
 @Getter
 public enum InstanceCredentialStatus {
     ACTIVE(0),
-    ROTATED(1),
     REVOKED(2);
 
     private final short value;

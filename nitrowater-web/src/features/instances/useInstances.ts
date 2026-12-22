@@ -1,13 +1,13 @@
 /**
- * Shared state for the instance console (`/my-instances`).
+ * Shared state for the personal-centre API key and instance routes (`/account/keys`,
+ * `/account/instances`).
  *
- * <p>The console renders three routes inside one shell, so this state lives at module scope:
- * switching tabs must not refetch, and a mutation in one panel (issue / revoke / rename / remove)
- * is immediately visible in the others. Keys keep their server-side paging; instances come from
- * `/api/ui/instances`, which joins the live in-memory session state, so the list itself needs no
- * SSE — the terminal owns the only stream.</p>
+ * <p>The pages live under the same account shell, so this state lives at module scope: switching
+ * routes must not refetch, and a mutation on one page (issue / revoke / rename / remove) is
+ * immediately visible on the other. Keys keep their server-side paging; instances come from
+ * `/api/ui/instances`, which joins the live connection signal.</p>
  *
- * <p>Loaders are guarded by the in-flight promise rather than a boolean: a panel that mounts while
+ * <p>Loaders are guarded by the in-flight promise rather than a boolean: a page that mounts while
  * the shell is still fetching must wait for that fetch, not return an empty list.</p>
  */
 import { computed, reactive, ref } from 'vue'
@@ -15,14 +15,20 @@ import {
   myInstanceListCredentials,
   myInstanceListOverview,
   type InstanceCredential,
-  type InstanceCredentialStatus,
   type InstanceOverviewItem,
+  type InstanceStatus,
 } from '../../api/instance'
+
+/** Per-instance read-only status query state held by the instances page. */
+export interface InstanceCardStatus {
+  loading: boolean
+  data: InstanceStatus | null
+  error: string
+  checkedAt: string
+}
 
 /** Server-side key paging; `page` is zero-based (the API contract). */
 export const keyQuery = reactive({
-  q: '',
-  status: '' as '' | InstanceCredentialStatus,
   page: 0,
   size: 20,
 })
@@ -35,16 +41,16 @@ export const credentialsLoading = ref(false)
 /**
  * Every key, unfiltered and unpaged.
  *
- * <p>The key table keeps the user's filters, so it cannot answer "which credential id owns this
- * `keyId`" after a search. The machine panel and the terminal need that mapping regardless, hence
- * a second, filter-free index loaded once per page visit.</p>
+ * <p>The key list is paged, so it cannot answer "which credential id owns this `keyId`" for a key
+ * that is not on the current page. The instance cards and rename/remove actions need that mapping
+ * regardless, hence a second, filter-free index loaded once per visit.</p>
  */
 export const credentialIndex = ref<InstanceCredential[]>([])
 
 export const instances = ref<InstanceOverviewItem[]>([])
 export const instancesLoading = ref(false)
 
-/** Last load failure, kept here so a panel that mounted mid-flight can still show it. */
+/** Last load failure, kept here so a page that loaded mid-flight can still show it. */
 export const loadError = ref('')
 
 let credentialsTask: Promise<void> | null = null
@@ -61,7 +67,7 @@ export const credentialIdByKeyId = computed<Map<string, number>>(() => {
   return map
 })
 
-/** Instances grouped by their owning credential, for the key list's count column. */
+/** Instances grouped by their owning credential, for key rows and filters. */
 export const instancesByKeyId = computed<Map<string, InstanceOverviewItem[]>>(() => {
   const map = new Map<string, InstanceOverviewItem[]>()
   for (const row of instances.value) {
@@ -71,8 +77,6 @@ export const instancesByKeyId = computed<Map<string, InstanceOverviewItem[]>>(()
   }
   return map
 })
-
-export const onlineInstances = computed(() => instances.value.filter((row) => row.online))
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
@@ -87,8 +91,6 @@ function message(cause: unknown): string {
 async function fetchCredentialPage(): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const page = await myInstanceListCredentials({
-      q: keyQuery.q || undefined,
-      status: keyQuery.status || undefined,
       page: keyQuery.page,
       size: keyQuery.size,
     })
@@ -161,7 +163,7 @@ export function loadCredentialIndex(force = false): Promise<void> {
 }
 
 /**
- * Loads every live instance the caller may see (registry metadata plus live state).
+ * Loads every live instance the caller may see (registry metadata plus live connection state).
  *
  * @param force re-fetch even when the list is already in memory
  */
@@ -188,11 +190,4 @@ export function loadInstances(force = false): Promise<void> {
 /** @param keyId credential kid @returns its numeric id, or `null` when the index is not loaded */
 export function credentialIdOf(keyId: string): number | null {
   return credentialIdByKeyId.value.get(keyId) ?? null
-}
-
-/** Clears the key filters and returns to the first page. */
-export function resetKeyQuery(): void {
-  keyQuery.q = ''
-  keyQuery.status = ''
-  keyQuery.page = 0
 }

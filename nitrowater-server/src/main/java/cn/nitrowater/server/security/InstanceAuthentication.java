@@ -20,8 +20,8 @@ public final class InstanceAuthentication extends AbstractAuthenticationToken {
     private final InstanceCredential credential;
 
     /**
-     * @param credential authenticated credential row
-     * @param authorities {@code ROLE_INSTANCE} plus the granted {@code SCOPE_*} authorities
+     * @param credential  authenticated credential row
+     * @param authorities granted authorities (currently only {@code ROLE_INSTANCE})
      */
     public InstanceAuthentication(InstanceCredential credential,
             Collection<? extends GrantedAuthority> authorities) {

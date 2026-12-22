@@ -1,15 +1,11 @@
 package cn.nitrowater.bff.web;
 
-import cn.nitrowater.bff.security.BffTokenService;
-import cn.nitrowater.bff.security.ReauthRequiredException;
-import cn.nitrowater.bff.security.SessionGuardFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.ResourceAccessException;
@@ -26,12 +22,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Chunk-by-chunk SSE proxy for the two remote-monitoring streams.
+ * Chunk-by-chunk SSE proxy for the VeloChatX command stream.
  *
  * <p>The generic {@code /api/**} proxy copies responses in fixed-size buffers, which would batch SSE
- * frames. These mappings are more specific and flush after every read. The downstream call happens
- * before the response is committed, so a 401/403/409 keeps its JSON error body instead of turning into
- * an unparseable {@code text/event-stream}.</p>
+ * frames. This mapping is more specific and flushes after every read. The downstream call happens
+ * before the response is committed, so a 401/403/409 keeps its JSON error body instead of turning
+ * into an unparseable {@code text/event-stream}.</p>
  */
 @RestController
 public class InstanceStreamProxyController {
@@ -42,19 +38,16 @@ public class InstanceStreamProxyController {
 
     private final HttpClient httpClient;
     private final String rsBaseUrl;
-    private final BffTokenService tokens;
     private final boolean integrationEnabled;
 
     public InstanceStreamProxyController(
             @Value("${app.rs.base-url}") String rsBaseUrl,
             @Value("${app.api.connect-timeout-ms:3000}") long connectTimeoutMs,
-            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled,
-            BffTokenService tokens) {
+            @Value("${app.instance.integration-enabled:false}") boolean integrationEnabled) {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .build();
         this.rsBaseUrl = rsBaseUrl;
-        this.tokens = tokens;
         this.integrationEnabled = integrationEnabled;
     }
 
@@ -74,32 +67,7 @@ public class InstanceStreamProxyController {
             return jsonError(HttpStatus.UNAUTHORIZED,
                     "{\"success\":false,\"code\":\"instance_unauthorized\",\"message\":\"Missing Bearer api-key\",\"data\":null}");
         }
-        return relay(request, authorization, false, null);
-    }
-
-    /**
-     * Browser stream: uses the normal OIDC session so the SPA never sees a token.
-     *
-     * @param request        inbound request
-     * @param response       outgoing response (refreshed tokens are written back here)
-     * @param authentication BFF session principal
-     * @return the SSE stream, or a session-expired / downstream error response
-     */
-    @GetMapping(path = "/api/ui/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<StreamingResponseBody> browserStream(HttpServletRequest request,
-            jakarta.servlet.http.HttpServletResponse response, Authentication authentication) {
-        if (!integrationEnabled) {
-            return jsonError(HttpStatus.SERVICE_UNAVAILABLE, DISABLED_JSON);
-        }
-        String accessToken;
-        try {
-            accessToken = tokens.accessToken(authentication, request, response);
-        } catch (ReauthRequiredException ex) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .headers(ReauthResponse.headers(ex.reason()))
-                    .body(output -> output.write(ReauthResponse.body(ex.reason())));
-        }
-        return relay(request, "Bearer " + accessToken, true, authentication);
+        return relay(request, authorization);
     }
 
     /**
@@ -110,8 +78,7 @@ public class InstanceStreamProxyController {
      * relayed through it hung with zero bytes. Driving {@code HttpClient} ourselves keeps the
      * upstream body stream untouched from the first byte to the last.</p>
      */
-    private ResponseEntity<StreamingResponseBody> relay(HttpServletRequest request, String authorization,
-            boolean isBrowserSession, Authentication authentication) {
+    private ResponseEntity<StreamingResponseBody> relay(HttpServletRequest request, String authorization) {
         String path = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
         if (path == null || path.isBlank()) {
             path = request.getRequestURI();
@@ -141,17 +108,9 @@ public class InstanceStreamProxyController {
             throw new ResourceAccessException("Interrupted opening stream: " + target, new IOException(ex));
         }
 
-
         if (upstream.statusCode() < 200 || upstream.statusCode() >= 300) {
             byte[] bytes = readAll(upstream.body());
-            HttpHeaders forwarded = new HttpHeaders();
-            if (upstream.statusCode() == 401 && isBrowserSession && authentication != null) {
-                SessionGuardFilter.invalidate(request);
-                forwarded.set("X-Auth-Reason", "upstream_unauthorized");
-                forwarded.add(HttpHeaders.SET_COOKIE, SessionCookies.expired().toString());
-            }
             return ResponseEntity.status(upstream.statusCode())
-                    .headers(forwarded)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(output -> output.write(bytes));
         }

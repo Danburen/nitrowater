@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @RestController
 @RequestMapping("/api/public/instance")
-@PreAuthorize("hasAuthority('SCOPE_RPC_EXECUTE')")
+@PreAuthorize("hasRole('INSTANCE')")
 public class InstanceCommandStreamController {
 
     private final InstanceRegistryService registries;
@@ -83,7 +83,7 @@ public class InstanceCommandStreamController {
         emitter.onCompletion(cleanup);
         emitter.onError(error -> cleanup.run());
         emitter.onTimeout(cleanup);
-        ping.set(SseKeepAlive.start(scheduler, emitter, cleanup));
+        ping.set(SseKeepAlive.start(scheduler, emitter, cleanup, InstanceSseSupport.KEEP_ALIVE_INTERVAL));
         try {
             emitter.send(SseEmitter.event().comment("connected"));
             for (CommandFrame frame : sessions.replay(key, InstanceSseSupport.lastEventId(lastEventId))) {

@@ -3,7 +3,7 @@ package cn.nitrowater.server.infra.exception;
 import org.springframework.http.HttpStatus;
 
 /**
- * A rejection from the instance / remote-monitoring API, carrying one of the {@link InstanceCodes}.
+ * A rejection from the instance API, carrying one of the {@link InstanceCodes}.
  *
  * <p>Follows the project-wide {@link CodedException} convention: the stable code is written to the
  * JSON body by {@code AiExceptionHandler} (which covers the whole {@code cn.nitrowater.server.web}

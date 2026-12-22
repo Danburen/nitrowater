@@ -32,12 +32,27 @@ public final class SseKeepAlive {
      * @return the scheduled task, to be cancelled once the stream ends normally
      */
     public static ScheduledFuture<?> start(TaskScheduler scheduler, SseEmitter emitter, Runnable onFailure) {
+        return start(scheduler, emitter, onFailure, INTERVAL);
+    }
+
+    /**
+     * Starts the keep-alive with an explicit interval (shorter intervals release stale streams
+     * sooner, e.g. after a proxy restart).
+     *
+     * @param scheduler the dedicated SSE scheduler (no business work runs on these threads)
+     * @param emitter   the open response
+     * @param onFailure releases the stream; called when a comment can no longer be written
+     * @param interval  delay between comment frames
+     * @return the scheduled task, to be cancelled once the stream ends normally
+     */
+    public static ScheduledFuture<?> start(TaskScheduler scheduler, SseEmitter emitter, Runnable onFailure,
+            Duration interval) {
         return scheduler.scheduleAtFixedRate(() -> {
             try {
                 emitter.send(SseEmitter.event().comment("ping"));
             } catch (Exception ex) {
                 onFailure.run();
             }
-        }, INTERVAL);
+        }, interval);
     }
 }

@@ -2,7 +2,6 @@ package cn.nitrowater.server.service.instance;
 
 import cn.nitrowater.server.infra.entity.InstanceCredential;
 import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
-import cn.nitrowater.server.infra.enums.InstanceScope;
 import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.infra.repository.InstanceCredentialRepository;
 import cn.nitrowater.server.infra.repository.InstanceRegistryRepository;
@@ -23,7 +22,6 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -59,24 +57,17 @@ public class InstanceCredentialService {
     /**
      * Issues a new user-level api-key. The returned plaintext is the only time the full key exists.
      *
-     * @param remark    optional admin note
-     * @param ownerUid  logical owner (account uid), may be {@code null}
-     * @param scopes    granted scopes; defaults to all when empty
+     * @param remark   optional note
+     * @param ownerUid logical owner (account uid), may be {@code null}
      * @return the saved credential together with the one-time plaintext key
      */
     @Transactional
-    public IssuedCredential issue(String remark, Long ownerUid, Set<InstanceScope> scopes) {
+    public IssuedCredential issue(String remark, Long ownerUid) {
         String raw = generateRawKey();
-        Set<InstanceScope> granted = (scopes == null || scopes.isEmpty())
-                ? Set.of(InstanceScope.values())
-                : scopes;
 
         InstanceCredential credential = new InstanceCredential();
         credential.setKeyId(generateKid());
         credential.setKeyHash(sha256Hex(raw));
-        credential.setKeyPrefix(prefixOf(raw));
-        credential.setKeyLast4(last4Of(raw));
-        credential.setScopes(InstanceScope.serialize(granted));
         credential.setOwnerUid(ownerUid);
         credential.setRemark(remark);
         credential.setCreatedAt(Instant.now());
@@ -85,8 +76,7 @@ public class InstanceCredentialService {
     }
 
     /**
-     * Verifies a presented raw key. Revoked keys are rejected; rotated keys stay valid during the
-     * grace window (command execution is gated separately by scope).
+     * Verifies a presented raw key. Revoked keys are rejected.
      *
      * @param rawKey full plaintext key (without surrounding {@code Bearer })
      * @return the credential when the key is known and not revoked
@@ -105,13 +95,12 @@ public class InstanceCredentialService {
     }
 
     /**
-     * Revokes a credential. Revocation is immediate for command execution and takes effect on the
-     * next heartbeat for reporting (the api-key cache is invalidated with the status change).
+     * Revokes a credential. Revocation is immediate for authentication and takes effect on the
+     * next request (the api-key cache is invalidated with the status change).
      *
      * <p>The key's live instances are retired with it. Identity is {@code (key_id, instance_id)},
-     * so a rotated key would otherwise leave the old rows behind and the same V UUID would look
-     * bound to two keys — every admin lookup then answers {@code 409 instance_conflict} and the
-     * console can neither open a viewer stream nor dispatch a command.</p>
+     * so a destroyed key would otherwise leave the old rows behind and the same V UUID would look
+     * bound to two keys — every lookup then answers {@code 409 instance_conflict}.</p>
      *
      * @param id credential primary key
      * @return the updated credential
@@ -124,6 +113,21 @@ public class InstanceCredentialService {
         InstanceCredential saved = credentials.save(credential);
         retireInstances(saved.getKeyId());
         return saved;
+    }
+
+    /**
+     * Renames an api-key by updating its note (blank clears the note).
+     *
+     * @param id     credential primary key
+     * @param remark new display name, or {@code null} / blank to clear
+     * @return the updated credential
+     */
+    @Transactional
+    public InstanceCredential rename(Long id, String remark) {
+        InstanceCredential credential = require(id);
+        String note = remark == null ? "" : remark.trim();
+        credential.setRemark(note.isEmpty() ? null : note);
+        return credentials.save(credential);
     }
 
     /**
@@ -260,15 +264,6 @@ public class InstanceCredentialService {
             kid = "kid_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         } while (credentials.existsByKeyId(kid));
         return kid;
-    }
-
-    private static String prefixOf(String raw) {
-        String body = raw.substring(KEY_PREFIX_TEXT.length());
-        return KEY_PREFIX_TEXT + body.substring(0, 4);
-    }
-
-    private static String last4Of(String raw) {
-        return raw.substring(raw.length() - 4);
     }
 
     private static String sha256Hex(String value) {

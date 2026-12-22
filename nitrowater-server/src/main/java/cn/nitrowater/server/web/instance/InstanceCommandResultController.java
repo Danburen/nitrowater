@@ -4,9 +4,9 @@ import cn.nitrowater.lib.api.ApiResponse;
 import cn.nitrowater.server.infra.entity.InstanceCredential;
 import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.security.InstanceAuthentication;
+import cn.nitrowater.server.service.instance.InstanceCommandService;
 import cn.nitrowater.server.service.instance.InstanceKey;
 import cn.nitrowater.server.service.instance.InstanceSessionRegistry;
-import cn.nitrowater.server.service.instance.MonitoringService;
 import cn.nitrowater.server.web.dto.InstanceCommandResultReq;
 import cn.nitrowater.server.web.vo.InstanceResultAck;
 import jakarta.validation.Valid;
@@ -19,19 +19,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * V → N result channel. This HTTP POST is what actually carries monitoring data back; the SSE is
- * strictly one-way (N → V commands).
+ * V → N result channel for read-only status queries. The SSE channel is strictly one-way
+ * (N → V commands); results return as a regular HTTP POST.
  */
 @RestController
 @RequestMapping("/api/public/instance")
-@PreAuthorize("hasAuthority('SCOPE_RPC_EXECUTE')")
+@PreAuthorize("hasRole('INSTANCE')")
 public class InstanceCommandResultController {
 
-    private final MonitoringService monitoring;
+    private final InstanceCommandService commands;
     private final InstanceSessionRegistry sessions;
 
-    public InstanceCommandResultController(MonitoringService monitoring, InstanceSessionRegistry sessions) {
-        this.monitoring = monitoring;
+    public InstanceCommandResultController(InstanceCommandService commands, InstanceSessionRegistry sessions) {
+        this.commands = commands;
         this.sessions = sessions;
     }
 
@@ -52,7 +52,7 @@ public class InstanceCommandResultController {
         if (key == null || !key.keyId().equals(credential.getKeyId())) {
             throw InstanceException.forbidden("Command does not belong to this api-key");
         }
-        monitoring.complete(commandId, request.result(), request.data(), request.error());
+        commands.complete(commandId, request.result(), request.data(), request.error());
         return ApiResponse.success(new InstanceResultAck(true, commandId));
     }
 }

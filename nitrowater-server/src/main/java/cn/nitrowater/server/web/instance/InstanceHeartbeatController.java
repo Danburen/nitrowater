@@ -8,7 +8,6 @@ import cn.nitrowater.server.security.InstanceAuthentication;
 import cn.nitrowater.server.service.instance.InstanceKey;
 import cn.nitrowater.server.service.instance.InstanceRateLimiter;
 import cn.nitrowater.server.service.instance.InstanceRegistryService;
-import cn.nitrowater.server.service.instance.InstanceSessionRegistry;
 import cn.nitrowater.server.web.dto.InstanceHeartbeatReq;
 import cn.nitrowater.server.web.vo.InstanceHeartbeatResp;
 import jakarta.validation.Valid;
@@ -20,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * V → N heartbeat: first-bind registration plus the viewer-driven status gate.
+ * V → N heartbeat: first-bind registration and display-name sync.
  */
 @RestController
 @RequestMapping("/api/public/instance")
@@ -28,26 +27,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class InstanceHeartbeatController {
 
     private static final long MIN_HEARTBEAT_INTERVAL_MS = 5_000L;
-    private static final int IDLE_INTERVAL_MS = 30_000;
-    private static final int ACTIVE_INTERVAL_MS = 5_000;
 
     private final InstanceRegistryService registries;
-    private final InstanceSessionRegistry sessions;
     private final InstanceRateLimiter limiter;
 
-    public InstanceHeartbeatController(InstanceRegistryService registries,
-            InstanceSessionRegistry sessions, InstanceRateLimiter limiter) {
+    public InstanceHeartbeatController(InstanceRegistryService registries, InstanceRateLimiter limiter) {
         this.registries = registries;
-        this.sessions = sessions;
         this.limiter = limiter;
     }
 
     /**
-     * Registers the instance on first contact and tells V whether to report status every 5s.
+     * Registers the instance on first contact and echoes its display name.
      *
-     * @param request   heartbeat payload
-     * @param auth      api-key authentication
-     * @return the masked identity, display name and reporting interval
+     * @param request heartbeat payload
+     * @param auth    api-key authentication
+     * @return the instance identity and assigned display name
      */
     @PostMapping("/heartbeat")
     public ApiResponse<InstanceHeartbeatResp> heartbeat(@Valid @RequestBody InstanceHeartbeatReq request,
@@ -58,15 +52,11 @@ public class InstanceHeartbeatController {
             throw InstanceException.rateLimited("Heartbeat too frequent: " + key.value());
         }
         InstanceRegistry row = registries.register(credential, request.instanceId(), request.bootId());
-        int viewers = sessions.viewers(key);
-        InstanceSessionRegistry.StatusSnapshot snapshot = sessions.snapshot(key);
         return ApiResponse.success(new InstanceHeartbeatResp(
                 1,
                 row.getInstanceId(),
                 row.getDisplayName(),
                 System.currentTimeMillis(),
-                viewers,
-                viewers > 0 ? ACTIVE_INTERVAL_MS : IDLE_INTERVAL_MS,
-                snapshot == null ? "IDLE" : "ACTIVE"));
+                "RUNNING"));
     }
 }

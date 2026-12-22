@@ -7,6 +7,7 @@ import cn.nitrowater.server.infra.exception.InstanceException;
 import cn.nitrowater.server.service.instance.InstanceCredentialService;
 import cn.nitrowater.server.service.instance.InstanceRegistryService;
 import cn.nitrowater.server.web.dto.InstanceCredentialCreateReq;
+import cn.nitrowater.server.web.dto.InstanceCredentialRenameReq;
 import cn.nitrowater.server.web.dto.InstanceRenameReq;
 import cn.nitrowater.server.web.vo.InstanceCredentialIssueResp;
 import cn.nitrowater.server.web.vo.InstanceCredentialResp;
@@ -51,7 +52,7 @@ public class AdminInstanceCredentialController {
      * Admin: paged, masked list of instance credentials.
      *
      * @param keyword optional kid / prefix / remark substring
-     * @param status  optional lifecycle filter ({@code ACTIVE} / {@code ROTATED} / {@code REVOKED})
+     * @param status  optional lifecycle filter ({@code ACTIVE} / {@code REVOKED})
      * @param page    zero-based page index
      * @param size    page size
      * @return one page of credentials
@@ -80,7 +81,7 @@ public class AdminInstanceCredentialController {
     public ApiResponse<InstanceCredentialIssueResp> issue(
             @Valid @RequestBody InstanceCredentialCreateReq request) {
         return ApiResponse.success(InstanceCredentialIssueResp.from(
-                credentialService.issue(request.remark(), request.ownerUid(), request.toScopes())));
+                credentialService.issue(request.remark(), request.ownerUid())));
     }
 
     /**
@@ -92,6 +93,20 @@ public class AdminInstanceCredentialController {
     @PostMapping("/{id}/revoke")
     public ApiResponse<InstanceCredentialResp> revoke(@PathVariable Long id) {
         return ApiResponse.success(InstanceCredentialResp.from(credentialService.revoke(id)));
+    }
+
+    /**
+     * Admin: rename any credential (updates its note; blank clears it).
+     *
+     * @param id      credential primary key
+     * @param request new remark
+     * @return the updated masked credential
+     */
+    @PostMapping("/{id}/rename")
+    public ApiResponse<InstanceCredentialResp> rename(
+            @PathVariable Long id, @Valid @RequestBody InstanceCredentialRenameReq request) {
+        return ApiResponse.success(InstanceCredentialResp.from(
+                credentialService.rename(id, request.remark())));
     }
 
     /**

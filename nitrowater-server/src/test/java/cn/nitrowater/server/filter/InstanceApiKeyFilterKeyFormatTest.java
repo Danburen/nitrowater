@@ -2,7 +2,6 @@ package cn.nitrowater.server.filter;
 
 import cn.nitrowater.server.infra.entity.InstanceCredential;
 import cn.nitrowater.server.infra.enums.InstanceCredentialStatus;
-import cn.nitrowater.server.infra.enums.InstanceScope;
 import cn.nitrowater.server.service.instance.InstanceCredentialService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
@@ -11,7 +10,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -59,7 +57,6 @@ class InstanceApiKeyFilterKeyFormatTest {
         InstanceCredential credential = new InstanceCredential();
         credential.setId(1L);
         credential.setStatus(InstanceCredentialStatus.ACTIVE);
-        credential.setScopes(InstanceScope.serialize(Set.of(InstanceScope.TELEMETRY_WRITE)));
         when(credentials.verify(key)).thenReturn(Optional.of(credential));
     }
 

@@ -29,36 +29,37 @@ const router = createRouter({
     },
     // Standalone code runner: login is enforced inside the view (full-page BFF SSO redirect).
     { path: '/runner', name: 'runner', component: () => import('../features/runner/RunnerView.vue') },
-    // Self-service VeloChatX console: one shell with a sidebar, three routed panels. Keeping the
-    // panels as routes (not tabs) makes `/my-instances/terminal?instance=<uuid>` linkable and keeps
-    // the back button meaningful when a key row jumps to the machine list.
+    // Personal centre: one left-sidebar shell for account settings, API keys and bound instances.
     {
-      path: '/my-instances',
-      component: () => import('../features/instances/MyInstances.vue'),
+      path: '/account',
+      component: () => import('../features/account/AccountLayout.vue'),
       children: [
-        { path: '', redirect: '/my-instances/keys' },
-        {
-          path: 'keys',
-          name: 'my-instance-keys',
-          component: () => import('../features/instances/InstanceKeysPanel.vue'),
-        },
-        {
-          path: 'instances',
-          name: 'my-instance-machines',
-          component: () => import('../features/instances/InstanceListPanel.vue'),
-        },
-        {
-          path: 'terminal',
-          name: 'my-instance-terminal',
-          component: () => import('../features/instances/InstanceTerminal.vue'),
-        },
+        { path: '', name: 'account', component: () => import('../features/account/AccountView.vue') },
+        { path: 'keys', name: 'account-keys', component: () => import('../features/account/AccountKeysView.vue') },
+        { path: 'instances', name: 'account-instances', component: () => import('../features/account/AccountInstancesView.vue') },
       ],
     },
+    // Legacy self-service URLs stay as redirects so old bookmarks keep working.
+    {
+      path: '/my-instances',
+      redirect: (to) => ({
+        path: to.query.tab === 'keys' ? '/account/keys' : '/account/instances',
+        query: to.query.tab === 'keys' ? {} : to.query,
+      }),
+    },
+    {
+      path: '/my-instances/keys',
+      redirect: (to) => ({ path: '/account/keys', query: to.query }),
+    },
+    {
+      path: '/my-instances/instances',
+      redirect: (to) => ({ path: '/account/instances', query: to.query }),
+    },
+    { path: '/my-instances/terminal', redirect: '/account/instances' },
     { path: '/about', name: 'about', component: () => import('../views/AboutView.vue') },
     // Public legal texts (privacy policy / terms), rendered on the portal origin. The SSO pages
     // render the same files at /legal/* on the account origin.
     { path: '/legal/:doc', name: 'legal', component: () => import('../views/LegalView.vue') },
-    { path: '/account', name: 'account', component: () => import('../features/account/AccountView.vue') },
     // Admin console: nested layout with its own sidebar (global header hidden). Access is
     // gated by role inside AdminLayout; the resource server enforces ROLE_ADMIN anyway.
     {
@@ -66,18 +67,18 @@ const router = createRouter({
       component: () => import('../features/admin/AdminLayout.vue'),
       meta: { layout: 'admin' },
       children: [
-      { path: '', redirect: '/admin/plugins' },
-      { path: 'plugins', name: 'admin-plugins', component: () => import('../features/admin/AdminPlugins.vue') },
-      { path: 'resources', name: 'admin-resources', component: () => import('../features/admin/AdminResources.vue') },
-      { path: 'instances', name: 'admin-instances', component: () => import('../features/admin/AdminInstanceCredentials.vue') },
-      { path: 'instance-ops', name: 'admin-instance-ops', component: () => import('../features/admin/AdminInstanceOps.vue') },
-      { path: 'ai', redirect: '/admin/ai/settings' },
-      { path: 'ai/settings', name: 'admin-ai-settings', component: () => import('../features/admin/ai/AdminAiSettingsPage.vue') },
-      { path: 'ai/usage', name: 'admin-ai-usage', component: () => import('../features/admin/ai/AdminAiUsagePage.vue') },
-      { path: 'ai/moderation', name: 'admin-ai-moderation', component: () => import('../features/admin/ai/AdminAiModerationPage.vue') },
-      { path: 'ai/index', name: 'admin-ai-index', component: () => import('../features/admin/ai/AdminAiIndexPage.vue') },
-      { path: 'ai/skills', name: 'admin-ai-skills', component: () => import('../features/admin/ai/AdminAiSkillsPage.vue') },
-      { path: 'ai/tools', name: 'admin-ai-tools', component: () => import('../features/admin/ai/AdminAiToolsPage.vue') },
+        { path: '', redirect: '/admin/plugins' },
+        { path: 'plugins', name: 'admin-plugins', component: () => import('../features/admin/AdminPlugins.vue') },
+        { path: 'resources', name: 'admin-resources', component: () => import('../features/admin/AdminResources.vue') },
+        { path: 'instances', name: 'admin-instances', component: () => import('../features/admin/AdminInstanceCredentials.vue') },
+        { path: 'instance-ops', redirect: '/admin/instances' },
+        { path: 'ai', redirect: '/admin/ai/settings' },
+        { path: 'ai/settings', name: 'admin-ai-settings', component: () => import('../features/admin/ai/AdminAiSettingsPage.vue') },
+        { path: 'ai/usage', name: 'admin-ai-usage', component: () => import('../features/admin/ai/AdminAiUsagePage.vue') },
+        { path: 'ai/moderation', name: 'admin-ai-moderation', component: () => import('../features/admin/ai/AdminAiModerationPage.vue') },
+        { path: 'ai/index', name: 'admin-ai-index', component: () => import('../features/admin/ai/AdminAiIndexPage.vue') },
+        { path: 'ai/skills', name: 'admin-ai-skills', component: () => import('../features/admin/ai/AdminAiSkillsPage.vue') },
+        { path: 'ai/tools', name: 'admin-ai-tools', component: () => import('../features/admin/ai/AdminAiToolsPage.vue') },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

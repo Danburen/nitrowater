@@ -21,7 +21,7 @@ public final class InstanceCredentialSpec {
     public static Specification<InstanceCredential> of(InstanceCredentialStatus status, String keyword) {
         return SpecificationBuilder.<InstanceCredential>builder()
                 .eq("status", status)
-                .likeIgnoreCaseAny(keyword, "keyId", "keyPrefix", "remark")
+                .likeIgnoreCaseAny(keyword, "keyId", "remark")
                 .build();
     }
 
@@ -45,7 +45,7 @@ public final class InstanceCredentialSpec {
                 .eq("status", status)
                 .when(status == null, (root, query, cb) -> cb.notEqual(root.get("status"),
                         InstanceCredentialStatus.REVOKED))
-                .likeIgnoreCaseAny(keyword, "keyId", "keyPrefix", "remark")
+                .likeIgnoreCaseAny(keyword, "keyId", "remark")
                 .build();
     }
 }

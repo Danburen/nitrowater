@@ -27,7 +27,7 @@ import {
 import ReAuthDialog from './ReAuthDialog.vue'
 import AppDialog from '../../shared/ui/AppDialog.vue'
 
-const { session, loading: authLoading, login, logout } = useAuth()
+const { session, logout } = useAuth()
 
 const me = ref<AccountMe | null>(null)
 const loading = ref(false)
@@ -69,8 +69,6 @@ const codeDialog = reactive({
 const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,20}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^1[3-9]\d{9}$/
-
-const displayName = () => me.value?.nickname || me.value?.username || session.value?.name || '用户'
 
 watch(() => session.value?.authenticated, (authenticated) => {
   if (authenticated) void load()
@@ -261,48 +259,20 @@ function message(cause: unknown): string {
 </script>
 
 <template>
-  <main
-    v-if="authLoading"
-    class="mx-auto flex min-h-[50vh] max-w-[1120px] items-center justify-center px-4 text-sm text-faint"
-  >
-    正在检查登录状态…
-  </main>
-
-  <main
-    v-else-if="!session?.authenticated"
-    class="mx-auto flex min-h-[50vh] max-w-[1120px] flex-col items-center justify-center gap-4 px-4 text-center"
-  >
-    <h1 class="text-xl font-semibold text-ink">
-      登录后管理个人账号
-    </h1>
-    <p class="text-sm text-dim">
-      修改昵称、密码、邮箱和手机号都需要登录。
-    </p>
-    <button
-      class="btn btn-primary"
-      @click="login('/account')"
-    >
-      去登录
-    </button>
-  </main>
-
-  <main
-    v-else
-    class="mx-auto max-w-[1120px] px-4 py-6 sm:px-6"
-  >
-    <div class="mb-5">
-      <h1 class="text-xl font-semibold tracking-tight text-ink">
-        用户中心
-      </h1>
-      <p class="mt-1 text-sm text-dim">
+  <section class="space-y-5">
+    <header>
+      <h2 class="text-base font-semibold text-ink">
+        账号设置
+      </h2>
+      <p class="mt-1 max-w-[640px] text-xs leading-5 text-faint">
         管理展示信息与账号安全。敏感操作会先进行短信或邮箱验证。
       </p>
-    </div>
+    </header>
 
     <div
       v-if="me?.emailMasked && !me.phoneMasked"
       role="status"
-      class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-warn/30 bg-warn/5 px-4 py-3"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-warn/30 bg-warn/5 px-4 py-3"
     >
       <p class="text-sm text-ink">
         建议您添加绑定手机号，以确保账号安全性。
@@ -315,222 +285,188 @@ function message(cause: unknown): string {
       </button>
     </div>
 
-    <div class="grid gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
-      <aside class="h-fit rounded-[14px] border border-line bg-card p-5">
-        <div class="mb-5 flex items-center gap-3">
-          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-soft text-lg font-semibold text-dim">
-            {{ displayName().slice(0, 1) }}
-          </span>
-          <div class="min-w-0">
-            <p class="truncate text-sm font-semibold text-ink">
-              {{ displayName() }}
+    <p
+      v-if="error"
+      class="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-if="loading"
+      class="text-sm text-faint"
+    >
+      正在加载账号信息…
+    </p>
+
+    <template v-if="me">
+      <section
+        id="profile"
+        class="rounded-[14px] border border-line bg-card p-5"
+      >
+        <div class="mb-4">
+          <h2 class="text-base font-semibold text-ink">
+            个人资料
+          </h2>
+          <p class="mt-1 text-xs text-faint">
+            昵称会显示在门户和 NitroBot 中。
+          </p>
+        </div>
+        <label class="block text-sm text-dim">
+          昵称
+          <input
+            v-model="nickname"
+            class="input mt-1.5 w-full"
+            maxlength="12"
+            placeholder="请输入昵称"
+          >
+        </label>
+        <div class="mt-4 flex items-center gap-2">
+          <button
+            class="btn btn-primary btn-sm"
+            :disabled="savingNickname"
+            @click="saveNickname"
+          >
+            {{ savingNickname ? '保存中…' : '保存昵称' }}
+          </button>
+          <span class="text-xs text-faint">1-12 个字符</span>
+        </div>
+      </section>
+
+      <section
+        id="security"
+        class="rounded-[14px] border border-line bg-card p-5"
+      >
+        <div class="mb-4">
+          <h2 class="text-base font-semibold text-ink">
+            账号安全
+          </h2>
+          <p class="mt-1 text-xs text-faint">
+            修改密码前需要通过已绑定的手机号或邮箱完成一次安全验证。
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
+          <div>
+            <p class="text-sm text-ink">
+              登录密码
             </p>
-            <p class="truncate text-xs text-faint">
-              {{ me?.username || session?.username || '' }}
+            <p class="mt-0.5 text-xs text-faint">
+              {{ me.passwordSet ? '已设置密码' : '尚未设置密码' }}
             </p>
           </div>
+          <button
+            class="btn btn-sm"
+            @click="openPassword"
+          >
+            {{ me.passwordSet ? '修改密码' : '设置密码' }}
+          </button>
         </div>
-        <nav class="space-y-1 text-sm text-dim">
-          <a
-            href="#profile"
-            class="block rounded-lg px-2.5 py-2 transition hover:bg-soft hover:text-ink"
-          >个人资料</a>
-          <a
-            href="#security"
-            class="block rounded-lg px-2.5 py-2 transition hover:bg-soft hover:text-ink"
-          >账号安全</a>
-          <a
-            href="#contact"
-            class="block rounded-lg px-2.5 py-2 transition hover:bg-soft hover:text-ink"
-          >邮箱与手机</a>
-        </nav>
-      </aside>
+      </section>
 
-      <div class="min-w-0 space-y-5">
-        <p
-          v-if="error"
-          class="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
-        >
-          {{ error }}
-        </p>
-        <p
-          v-if="loading"
-          class="text-sm text-faint"
-        >
-          正在加载账号信息…
-        </p>
+      <section
+        id="contact"
+        class="rounded-[14px] border border-line bg-card p-5"
+      >
+        <div class="mb-4">
+          <h2 class="text-base font-semibold text-ink">
+            邮箱与手机
+          </h2>
+          <p class="mt-1 text-xs text-faint">
+            修改绑定需要验证新地址的所有权；未验证的绑定不会被当作有效联系方式。
+          </p>
+        </div>
 
-        <template v-if="me">
-          <section
-            id="profile"
-            class="rounded-[14px] border border-line bg-card p-5"
-          >
-            <div class="mb-4">
-              <h2 class="text-base font-semibold text-ink">
-                个人资料
-              </h2>
-              <p class="mt-1 text-xs text-faint">
-                昵称会显示在门户和 NitroBot 中。
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
+            <div class="min-w-0">
+              <p class="text-sm text-ink">
+                邮箱
+              </p>
+              <p class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-faint">
+                <span>{{ me.emailMasked || '未绑定' }}</span>
+                <span
+                  v-if="me.emailMasked"
+                  class="rounded-full px-1.5 py-0.5 text-[10px]"
+                  :class="me.emailVerified ? 'bg-ok/10 text-ok' : 'bg-warn/10 text-warn'"
+                >
+                  {{ me.emailVerified ? '已验证' : '未验证' }}
+                </span>
               </p>
             </div>
-            <label class="block text-sm text-dim">
-              昵称
-              <input
-                v-model="nickname"
-                class="input mt-1.5 w-full"
-                maxlength="12"
-                placeholder="请输入昵称"
-              >
-            </label>
-            <div class="mt-4 flex items-center gap-2">
+            <div class="flex flex-wrap gap-2">
               <button
+                v-if="!me.emailMasked"
                 class="btn btn-primary btn-sm"
-                :disabled="savingNickname"
-                @click="saveNickname"
+                @click="openEmailTarget('bind-email')"
               >
-                {{ savingNickname ? '保存中…' : '保存昵称' }}
+                绑定邮箱
               </button>
-              <span class="text-xs text-faint">1-12 个字符</span>
-            </div>
-          </section>
-
-          <section
-            id="security"
-            class="rounded-[14px] border border-line bg-card p-5"
-          >
-            <div class="mb-4">
-              <h2 class="text-base font-semibold text-ink">
-                账号安全
-              </h2>
-              <p class="mt-1 text-xs text-faint">
-                修改密码前需要通过已绑定的手机号或邮箱完成一次安全验证。
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
-              <div>
-                <p class="text-sm text-ink">
-                  登录密码
-                </p>
-                <p class="mt-0.5 text-xs text-faint">
-                  {{ me.passwordSet ? '已设置密码' : '尚未设置密码' }}
-                </p>
-              </div>
               <button
-                class="btn btn-sm"
-                @click="openPassword"
+                v-else-if="!me.emailVerified"
+                class="btn btn-primary btn-sm"
+                @click="openEmailActivate"
               >
-                {{ me.passwordSet ? '修改密码' : '设置密码' }}
+                激活邮箱
+              </button>
+              <button
+                v-if="me.emailMasked"
+                class="btn btn-sm"
+                @click="openEmailTarget('change-email')"
+              >
+                修改邮箱
+              </button>
+              <button
+                v-if="me.emailMasked && me.emailVerified"
+                class="btn btn-sm"
+                @click="openEmailUnbind"
+              >
+                解绑邮箱
               </button>
             </div>
-          </section>
+          </div>
 
-          <section
-            id="contact"
-            class="rounded-[14px] border border-line bg-card p-5"
-          >
-            <div class="mb-4">
-              <h2 class="text-base font-semibold text-ink">
-                邮箱与手机
-              </h2>
-              <p class="mt-1 text-xs text-faint">
-                修改绑定需要验证新地址的所有权；未验证的绑定不会被当作有效联系方式。
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
+            <div class="min-w-0">
+              <p class="text-sm text-ink">
+                手机号
+              </p>
+              <p class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-faint">
+                <span>{{ me.phoneMasked || '未绑定' }}</span>
+                <span
+                  v-if="me.phoneMasked"
+                  class="rounded-full px-1.5 py-0.5 text-[10px]"
+                  :class="me.phoneVerified ? 'bg-ok/10 text-ok' : 'bg-warn/10 text-warn'"
+                >
+                  {{ me.phoneVerified ? '已验证' : '未验证' }}
+                </span>
               </p>
             </div>
-
-            <div class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
-                <div class="min-w-0">
-                  <p class="text-sm text-ink">
-                    邮箱
-                  </p>
-                  <p class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-faint">
-                    <span>{{ me.emailMasked || '未绑定' }}</span>
-                    <span
-                      v-if="me.emailMasked"
-                      class="rounded-full px-1.5 py-0.5 text-[10px]"
-                      :class="me.emailVerified ? 'bg-ok/10 text-ok' : 'bg-warn/10 text-warn'"
-                    >
-                      {{ me.emailVerified ? '已验证' : '未验证' }}
-                    </span>
-                  </p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <button
-                    v-if="!me.emailMasked"
-                    class="btn btn-primary btn-sm"
-                    @click="openEmailTarget('bind-email')"
-                  >
-                    绑定邮箱
-                  </button>
-                  <button
-                    v-else-if="!me.emailVerified"
-                    class="btn btn-primary btn-sm"
-                    @click="openEmailActivate"
-                  >
-                    激活邮箱
-                  </button>
-                  <button
-                    v-if="me.emailMasked"
-                    class="btn btn-sm"
-                    @click="openEmailTarget('change-email')"
-                  >
-                    修改邮箱
-                  </button>
-                  <button
-                    v-if="me.emailMasked && me.emailVerified"
-                    class="btn btn-sm"
-                    @click="openEmailUnbind"
-                  >
-                    解绑邮箱
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
-                <div class="min-w-0">
-                  <p class="text-sm text-ink">
-                    手机号
-                  </p>
-                  <p class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-faint">
-                    <span>{{ me.phoneMasked || '未绑定' }}</span>
-                    <span
-                      v-if="me.phoneMasked"
-                      class="rounded-full px-1.5 py-0.5 text-[10px]"
-                      :class="me.phoneVerified ? 'bg-ok/10 text-ok' : 'bg-warn/10 text-warn'"
-                    >
-                      {{ me.phoneVerified ? '已验证' : '未验证' }}
-                    </span>
-                  </p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <button
-                    v-if="!me.phoneMasked"
-                    class="btn btn-primary btn-sm"
-                    @click="openPhoneTarget('bind-phone')"
-                  >
-                    绑定手机号
-                  </button>
-                  <button
-                    v-else-if="!me.phoneVerified"
-                    class="btn btn-primary btn-sm"
-                    @click="openPhoneActivate"
-                  >
-                    激活手机号
-                  </button>
-                  <button
-                    v-if="me.phoneMasked"
-                    class="btn btn-sm"
-                    @click="openPhoneTarget('change-phone')"
-                  >
-                    修改手机号
-                  </button>
-                </div>
-              </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-if="!me.phoneMasked"
+                class="btn btn-primary btn-sm"
+                @click="openPhoneTarget('bind-phone')"
+              >
+                绑定手机号
+              </button>
+              <button
+                v-else-if="!me.phoneVerified"
+                class="btn btn-primary btn-sm"
+                @click="openPhoneActivate"
+              >
+                激活手机号
+              </button>
+              <button
+                v-if="me.phoneMasked"
+                class="btn btn-sm"
+                @click="openPhoneTarget('change-phone')"
+              >
+                修改手机号
+              </button>
             </div>
-          </section>
-        </template>
-      </div>
-    </div>
+          </div>
+        </div>
+      </section>
+    </template>
 
     <ReAuthDialog
       :visible="reAuthVisible"
@@ -616,5 +552,5 @@ function message(cause: unknown): string {
         </p>
       </div>
     </AppDialog>
-  </main>
+  </section>
 </template>

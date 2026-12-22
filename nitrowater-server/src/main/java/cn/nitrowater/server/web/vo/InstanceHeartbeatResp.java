@@ -1,22 +1,18 @@
 package cn.nitrowater.server.web.vo;
 
 /**
- * Heartbeat answer; also tells V whether to enable the 5s status report.
+ * Heartbeat answer: identity, display name and server clock.
  *
- * @param v               protocol version
- * @param instanceId      registered instance UUID
- * @param displayName     N-assigned (admin-editable) name
- * @param serverTime      server clock, epoch milliseconds
- * @param viewers         number of browser sessions watching this instance
- * @param reportIntervalMs {@code 30000} with no viewers, {@code 5000} otherwise
- * @param instanceState   {@code IDLE} before the first status, {@code ACTIVE} afterwards
+ * @param v             protocol version
+ * @param instanceId    registered instance UUID
+ * @param displayName   N-assigned (user-editable) name
+ * @param serverTime    server clock, epoch milliseconds
+ * @param instanceState always {@code RUNNING}; kept for the plugin's diagnostic log
  */
 public record InstanceHeartbeatResp(
         int v,
         String instanceId,
         String displayName,
         long serverTime,
-        int viewers,
-        int reportIntervalMs,
         String instanceState) {
 }

@@ -1,5 +1,10 @@
 # VeloChatX 插件 ↔ NitroWater 对接方案（中文 / 插件侧落地版）
 
+> **现状更新（2026-12）**：VeloChatX 侧已把 remote 缩减为「NitroWater 平台入口 + 最小只读 `status`」，
+> 周期状态上报、viewers/5s status、`onlinePlayers`、`broadcast`、`reload` 与审计日志已移除。
+> NitroWater 侧同步移除了 `/api/public/instance/status`、`/api/ui/stream`、命令终端、通用命令接口、实例运营统计与 API Key scope；个人中心 `/account` 以左侧栏承载账号设置、API Key 管理列表（`/account/keys`）与实例管理（`/account/instances`），实例卡片仅展示只读 `status` 的四个字段。
+> 下文为原始设计记录，实际契约以 `docs/velochatx-remote-integration.md` 顶部现状说明和代码为准。
+
 > 本文是给 VeloChatX 插件开发的**实施说明**。契约源文档是 `docs/velochatx-remote-integration.md`；
 > N 侧（NitroWater）全链路已实现并通过 `:nitrowater-server:test`、`:nitrowater-bff:test`。
 > 插件侧代码暂未实现，按本文第 3 节落地即可联通。

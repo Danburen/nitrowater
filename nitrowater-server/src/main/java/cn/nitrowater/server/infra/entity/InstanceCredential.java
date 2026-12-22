@@ -39,18 +39,6 @@ public class InstanceCredential {
     @Column(name = "key_hash", nullable = false, length = 64)
     private String keyHash;
 
-    /** {@code nw_} plus the first 4 plaintext chars — display/debug only. */
-    @Column(name = "key_prefix", nullable = false, length = 16)
-    private String keyPrefix;
-
-    /** Last 4 plaintext chars, for masked display. */
-    @Column(name = "key_last4", nullable = false, length = 8)
-    private String keyLast4;
-
-    /** Comma separated scope codes (e.g. {@code telemetry:write,rpc:execute}). */
-    @Column(name = "scopes", nullable = false, length = 256)
-    private String scopes;
-
     @Column(name = "status", nullable = false, columnDefinition = "tinyint UNSIGNED")
     private InstanceCredentialStatus status = InstanceCredentialStatus.ACTIVE;
 
