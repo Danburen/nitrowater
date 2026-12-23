@@ -27,6 +27,15 @@ import {dayjs} from "element-plus";
 /** Server-side key rule (`@Pattern` on PluginUpsertReq). */
 const KEY_RE = /^[a-z0-9][a-z0-9-]*$/
 
+/**
+ * URL placeholders are kept in script constants. A literal `//` inside a component prop string
+ * corrupts vue-tsc's single-line prop codegen (it rewrites `//` as a block comment), which breaks
+ * type narrowing for the rest of the template.
+ */
+const DOCS_URL_PLACEHOLDER = 'https://docs.example.com/velochatx/'
+const URL_PLACEHOLDER = 'https://…'
+const REPO_URL_PLACEHOLDER = 'https://github.com/…'
+
 const rows = ref<PluginAdmin[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -548,19 +557,19 @@ onMounted(() => {
           >
             <el-input
               v-model="form.docsUrl"
-              placeholder="https://docs.example.com/velochatx/"
+              :placeholder="DOCS_URL_PLACEHOLDER"
             />
           </el-form-item>
           <el-form-item label="首页 URL（可空）">
             <el-input
               v-model="form.homepageUrl"
-              placeholder="https://…"
+              :placeholder="URL_PLACEHOLDER"
             />
           </el-form-item>
           <el-form-item label="源码仓库 URL（可空）">
             <el-input
               v-model="form.repoUrl"
-              placeholder="https://github.com/…"
+              :placeholder="REPO_URL_PLACEHOLDER"
             />
           </el-form-item>
           <el-form-item
@@ -569,7 +578,7 @@ onMounted(() => {
           >
             <el-input
               v-model="form.sponsorUrl"
-              placeholder="https://…"
+              :placeholder="URL_PLACEHOLDER"
             />
           </el-form-item>
           <el-form-item

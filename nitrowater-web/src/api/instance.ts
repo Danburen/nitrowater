@@ -136,7 +136,7 @@ function credentialApi(base: string, selfService: boolean) {
     },
 
     /** Renames a key by updating its note; blank clears the note. */
-    async rename(id: number, remark: string | null): Promise<InstanceCredential> {
+    async renameCredential(id: number, remark: string | null): Promise<InstanceCredential> {
       return readJson<InstanceCredential>(
         await apiFetch(`${base}/${id}/rename`, jsonBody({ remark })),
       )
@@ -157,7 +157,7 @@ function credentialApi(base: string, selfService: boolean) {
     },
 
     /** Renames an instance; names are unique per owner. */
-    async rename(
+    async renameInstance(
       credentialId: number,
       instanceId: string,
       displayName: string,
@@ -192,11 +192,11 @@ export const instanceIssueCredential = adminCredentialApi.issue
 /** Admin console — revoke any credential. */
 export const instanceRevokeCredential = adminCredentialApi.revoke
 /** Admin console — rename any credential. */
-export const instanceRenameCredential = adminCredentialApi.rename
+export const instanceRenameCredential = adminCredentialApi.renameCredential
 /** Admin console — list instances under any credential. */
 export const instanceListInstances = adminCredentialApi.listInstances
 /** Admin console — rename any instance. */
-export const instanceRename = adminCredentialApi.rename
+export const instanceRename = adminCredentialApi.renameInstance
 /** Admin console — remove any instance. */
 export const instanceRemove = adminCredentialApi.remove
 
@@ -207,11 +207,11 @@ export const myInstanceIssueCredential = myCredentialApi.issue
 /** Signed-in user — revoke one of their own keys. */
 export const myInstanceRevokeCredential = myCredentialApi.revoke
 /** Signed-in user — rename one of their own keys. */
-export const myInstanceRenameCredential = myCredentialApi.rename
+export const myInstanceRenameCredential = myCredentialApi.renameCredential
 /** Signed-in user — list instances under one of their own keys. */
 export const myInstanceListInstances = myCredentialApi.listInstances
 /** Signed-in user — rename one of their own instances. */
-export const myInstanceRename = myCredentialApi.rename
+export const myInstanceRename = myCredentialApi.renameInstance
 /** Signed-in user — remove one of their own instances. */
 export const myInstanceRemove = myCredentialApi.remove
 
