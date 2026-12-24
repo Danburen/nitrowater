@@ -93,6 +93,8 @@ services:
     environment:
       DEFAULT_EMAIL: ${SSL_EMAIL:-}
       NGINX_PROXY_CONTAINER: nitrowater-nginx-proxy
+      # Force acme.sh's curl calls to the ACME API over IPv4.
+      ACME_USE_IPV4_REQUESTS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - nginx_certs:/etc/nginx/certs
