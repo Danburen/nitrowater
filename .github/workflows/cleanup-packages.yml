@@ -1,0 +1,70 @@
+# Cleanup GHCR: keep only the newest N package versions per service image.
+#
+# Why: every Release pushes new <sha> tags, and GHCR has no built-in retention policy, so old
+# image versions accumulate forever. Recent versions are kept as rollback targets; older ones
+# (tagged with old sha tags or left untagged) are deleted.
+#
+# Triggers:
+#   - schedule: weekly (Sunday 03:43 UTC)
+#   - workflow_dispatch: manual cleanup, optional `keep` input (default 5)
+#
+# Notes:
+#   - packages are named after each image (account/resource/server/bff/tools), not repo-prefixed.
+#   - actions/delete-package-versions deletes at most 100 versions per run. If a package has
+#     more than keep + 100 versions, run the workflow again until it settles at `keep`.
+#   - Default github.token works when the publishing repository is linked to the package with
+#     admin access (packages: write). If it fails with 403, create a classic PAT with
+#     read:packages + delete:packages and store it as the GHCR_CLEANUP_TOKEN secret.
+
+name: Cleanup container packages
+
+on:
+  schedule:
+    # Avoid the top of the hour: GitHub cron queues are congested there.
+    - cron: '43 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: 'Number of newest versions to keep per package'
+        required: false
+        default: '5'
+
+concurrency:
+  group: cleanup-packages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    name: cleanup ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [account, resource, server, bff, tools]
+    steps:
+      - name: Validate keep
+        env:
+          KEEP: ${{ inputs.keep || '5' }}
+        run: |
+          case "$KEEP" in
+            ''|*[!0-9]*) echo "::error::keep must be a positive integer, got: $KEEP"; exit 1 ;;
+          esac
+          if [ "$KEEP" -lt 1 ]; then
+            echo "::error::keep must be >= 1, got: $KEEP"
+            exit 1
+          fi
+          echo "keeping newest $KEEP version(s) of ${{ matrix.package }}"
+
+      - uses: actions/delete-package-versions@v5.0.0
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          min-versions-to-keep: ${{ inputs.keep || '5' }}
+          # Old versions keep their commit-sha tag, so untagged-only cleanup would delete nothing.
+          delete-only-untagged-versions: false
+          token: ${{ secrets.GHCR_CLEANUP_TOKEN || github.token }}
