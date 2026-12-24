@@ -156,6 +156,23 @@ bash deploy/bin/install-piston-runtimes.sh --upgrade       # 有新版才装
 
 `bash deploy/bin/ops-tunnel.sh --host <host>`；不要改 `OPS_BIND`。
 
+## 监控（Uptime Kuma）
+
+`deploy.yml` 每次发版会自动 `up -d` 该单元（也可手工单独起停 / 升级，数据卷保留）；复用 infra 的 edge（nginx-proxy + acme-companion）自动签发 HTTPS。
+
+```bash
+# DNS：status.nitrowater.site → 本机公网 IP（首次签发建议 DNS-only，不套 CDN 代理）
+docker compose --env-file deploy/docker/.env -f deploy/docker/docker-compose.monitor.yml up -d
+docker logs --tail 100 nitrowater-uptime-kuma
+```
+
+- 入口：`https://status.nitrowater.site`（管理端），公开状态页在 `/status/<slug>`。
+- 容器只绑 `127.0.0.1:3001`，只连 `nitrowater-net`，不挂 docker.sock，不加入 `runner-net`。
+- 数据卷：`nitrowater-uptime-kuma`（`/app/data`）。升级改镜像 tag 后重新 `up -d` 即可。
+- 单机监控是同生共死：整机掉线时 Kuma 与状态页一起不可达，也无法发告警；
+  公网可用性需再配一个站外探针（另一台机器 / 外部免费监控）盯 `status.nitrowater.site`
+  与 `https://<WEB_DOMAIN>/api/public/ping`。
+
 ## 手工建账号
 
 ```bash

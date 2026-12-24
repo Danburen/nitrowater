@@ -1,0 +1,57 @@
+# ============================================================
+# NitroWater 监控面（monitor）
+#   uptime-kuma : 服务可用性监控 + 公网状态页（status.<domain>）
+#
+# 由 deploy.yml 发版时自动 `up -d`；也可手工单独起停 / 升级（数据卷保留）。
+# 前置：
+#   1) infra 已带 edge profile 启动（nginx-proxy + acme-companion 负责 TLS）
+#   2) DNS 已把 MONITOR_DOMAIN（默认 status.nitrowater.site）解析到本机
+# 启动：
+#   docker compose --env-file deploy/docker/.env -f deploy/docker/docker-compose.monitor.yml up -d
+#
+# 说明：
+#   - 3001 只绑回环；公网统一走 edge 的 443（VIRTUAL_HOST 自动发现 + Let's Encrypt）
+#   - 不挂 docker.sock（不用 Docker 类型监控），避免给监控容器宿主机 Docker 权限
+#   - 只加入 nitrowater-net，不加入 runner-net（保持 piston 沙箱网络隔离）
+#   - 数据落在命名卷 nitrowater-uptime-kuma（/app/data），重建容器不丢配置
+# ============================================================
+name: nitrowater-monitor
+
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.13
+    container_name: nitrowater-uptime-kuma
+    ports:
+      # 只绑回环，方便宿主机排障 / 临时 SSH 隧道；公网只经 edge 的 443 进入
+      - "${PUBLISH_BIND:-127.0.0.1}:3001:3001"
+    environment:
+      # nginx-proxy / acme-companion 自动发现与证书签发
+      VIRTUAL_HOST: ${MONITOR_DOMAIN:-status.nitrowater.site}
+      VIRTUAL_PORT: 3001
+      LETSENCRYPT_HOST: ${MONITOR_DOMAIN:-status.nitrowater.site}
+      LETSENCRYPT_EMAIL: ${SSL_EMAIL:?SSL_EMAIL is required}
+    extra_hosts:
+      # 容器内访问自己的公网域名时走宿主机 edge，避免 VPC 内访问公网 EIP 没有回环：
+      # 用 https://<WEB_DOMAIN>/...、https://<AUTH_DOMAIN>/... 做 443 入口监控时需要。
+      - "${WEB_DOMAIN:-nitrowater.cn}:${OIDC_ISSUER_HOST:-host-gateway}"
+      - "${AUTH_DOMAIN:-sso.nitrowater.cn}:${OIDC_ISSUER_HOST:-host-gateway}"
+    volumes:
+      - nitrowater-uptime-kuma:/app/data
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - nitrowater-net
+
+networks:
+  nitrowater-net:
+    external: true
+
+volumes:
+  # 显式 name：备份 / 恢复时卷名固定为 nitrowater-uptime-kuma，不受项目名影响
+  nitrowater-uptime-kuma:
+    name: nitrowater-uptime-kuma
