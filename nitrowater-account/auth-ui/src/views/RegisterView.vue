@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElButton, ElCheckbox, ElIcon, ElInput } from 'element-plus'
-import { ArrowDown, Iphone, Lock, Message, User } from '@element-plus/icons-vue'
+import { ArrowDown, Lock, Message, User } from '@element-plus/icons-vue'
 
 import AuthLayout from '@/components/AuthLayout.vue'
 import CaptchaDialog from '@/components/CaptchaDialog.vue'
@@ -10,13 +10,6 @@ import LegalDocList from '@/components/LegalDocList.vue'
 import { ApiError, fetchLoginContext, postJson, type LoginContext } from '@/api/auth'
 import { getDeviceFp } from '@/composables/useDeviceFp'
 import { useCodeCooldown, type CooldownScope } from '@/composables/useCodeCooldown'
-
-type RegisterChannel = 'sms' | 'email'
-
-const channelOptions = [
-  { value: 'sms', label: '手机号注册' },
-  { value: 'email', label: '邮箱注册' },
-] as const satisfies ReadonlyArray<{ value: RegisterChannel; label: string }>
 
 const PHONE_RE = /^1[3-9]\d{9}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -27,30 +20,22 @@ const loginContext = ref<LoginContext | null>(null)
 /** Documents registered by that app; empty means the consent line stays plain text. */
 const legalLinks = computed(() => loginContext.value?.legalLinks ?? [])
 
-const channel = ref<RegisterChannel>('sms')
 const username = ref('')
-const phone = ref('')
 const email = ref('')
 const verifyCode = ref('')
 const password = ref('')
 
-const isEmail = computed(() => channel.value === 'email')
-const target = computed(() => (isEmail.value ? email.value.trim() : phone.value.trim()))
-const targetLabel = computed(() => (isEmail.value ? '邮箱' : '手机号'))
-const codeLabel = computed(() => (isEmail.value ? '邮箱验证码' : '短信验证码'))
+const target = computed(() => email.value.trim())
+const targetLabel = '邮箱'
+const codeLabel = '邮箱验证码'
 
-// Handoff from the login page ("no account for this target"): carry the value over so it does not
-// have to be retyped. Anything that is not a valid phone/email is ignored rather than pre-filled.
+// Handoff from the login page ("no account for this target"): carry the email over so it does not
+// have to be retyped. Anything that is not a valid email is ignored rather than pre-filled.
 const route = useRoute()
-const handoffPhone = route.query.phone
-const initialPhone = typeof handoffPhone === 'string' ? handoffPhone.trim() : ''
 const handoffEmail = route.query.email
 const initialEmail = typeof handoffEmail === 'string' ? handoffEmail.trim() : ''
-if (PHONE_RE.test(initialPhone)) {
-  phone.value = initialPhone
-} else if (EMAIL_RE.test(initialEmail)) {
+if (EMAIL_RE.test(initialEmail)) {
   email.value = initialEmail
-  channel.value = 'email'
 }
 
 const showOptional = ref(false)
@@ -78,14 +63,14 @@ const {
 } = useCodeCooldown()
 
 function codeScope(): CooldownScope {
-  return { scene: 'register', channel: channel.value, target: target.value }
+  return { scene: 'register', channel: 'email', target: target.value }
 }
 
 function validTarget(): boolean {
-  return isEmail.value ? EMAIL_RE.test(target.value) : PHONE_RE.test(target.value)
+  return EMAIL_RE.test(target.value)
 }
 
-watch([channel, phone, email], () => {
+watch(email, () => {
   const current = target.value
   if (codeSentTo.value && codeSentTo.value !== current) {
     codeSentTo.value = ''
@@ -118,11 +103,11 @@ function clearMessages() {
 
 function openCaptcha() {
   if (!target.value) {
-    errorMessage.value = `请先填写${targetLabel.value}`
+    errorMessage.value = `请先填写${targetLabel}`
     return
   }
   if (!validTarget()) {
-    errorMessage.value = isEmail.value ? '请输入有效邮箱地址' : '请输入正确手机号'
+    errorMessage.value = '请输入有效邮箱地址'
     return
   }
   clearMessages()
@@ -132,7 +117,7 @@ function openCaptcha() {
 async function sendCode() {
   const value = target.value
   if (!value || !validTarget()) {
-    errorMessage.value = isEmail.value ? '请输入有效邮箱地址' : '请输入正确手机号'
+    errorMessage.value = '请输入有效邮箱地址'
     return
   }
 
@@ -141,11 +126,11 @@ async function sendCode() {
   try {
     await postJson<void>('/api/auth/send-code', {
       target: value,
-      channel: channel.value,
+      channel: 'email',
       scene: 'register',
       captcha: captchaCode.value.trim(),
     })
-    notice.value = isEmail.value ? '验证码已发送，请留意邮箱' : '验证码已发送，请留意手机短信'
+    notice.value = '验证码已发送，请留意邮箱'
     codeSentTo.value = value
     startCodeCooldown(60, codeScope())
   } catch (error) {
@@ -172,7 +157,7 @@ async function register() {
   const pwd = password.value
 
   if (!name || !value || !code) {
-    errorMessage.value = `请填写用户名、${targetLabel.value}和${codeLabel.value}`
+    errorMessage.value = `请填写用户名、${targetLabel}和${codeLabel}`
     return
   }
   if (!/^[0-9a-zA-Z_]{4,20}$/.test(name)) {
@@ -184,7 +169,7 @@ async function register() {
     return
   }
   if (!validTarget()) {
-    errorMessage.value = isEmail.value ? '请输入有效邮箱地址' : '请输入正确手机号'
+    errorMessage.value = '请输入有效邮箱地址'
     return
   }
   if (pwd && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,20}$/.test(pwd)) {
@@ -200,13 +185,13 @@ async function register() {
   try {
     await postJson<void>('/api/auth/register', {
       username: name,
-      // Exactly one identifier is sent; the server cross-checks it against the proof below.
-      ...(isEmail.value ? { email: value } : { phone: value }),
+      // Email is the only registration identifier; the server cross-checks it against the proof.
+      email: value,
       password: pwd || null,
       // Server-side @AssertTrue: the checkbox is not decoration, the request must carry it.
       agreed: agreed.value,
       verify: {
-        channel: channel.value,
+        channel: 'email',
         target: value,
         code,
         scene: 'register',
@@ -251,25 +236,6 @@ onUnmounted(() => {
       class="space-y-4"
       @submit.prevent="register"
     >
-      <div
-        class="flex gap-1 rounded-lg bg-soft/70 p-1"
-        role="tablist"
-        aria-label="注册方式"
-      >
-        <button
-          v-for="option in channelOptions"
-          :key="option.value"
-          type="button"
-          role="tab"
-          class="flex-1 rounded-md px-3 py-1.5 text-sm transition"
-          :class="channel === option.value ? 'bg-card text-ink shadow-sm' : 'text-dim hover:text-ink'"
-          :aria-selected="channel === option.value"
-          @click="channel = option.value"
-        >
-          {{ option.label }}
-        </button>
-      </div>
-
       <div>
         <label
           class="auth-label"
@@ -290,10 +256,9 @@ onUnmounted(() => {
       <div>
         <label
           class="auth-label"
-          :for="isEmail ? 'reg-email' : 'reg-phone'"
+          for="reg-email"
         >{{ targetLabel }}</label>
         <ElInput
-          v-if="isEmail"
           id="reg-email"
           v-model="email"
           size="large"
@@ -302,17 +267,6 @@ onUnmounted(() => {
           inputmode="email"
           placeholder="用于接收邮箱验证码"
           maxlength="254"
-          required
-        />
-        <ElInput
-          v-else
-          id="reg-phone"
-          v-model="phone"
-          size="large"
-          :prefix-icon="Iphone"
-          autocomplete="tel"
-          inputmode="tel"
-          placeholder="用于接收短信验证码"
           required
         />
       </div>
@@ -382,14 +336,14 @@ onUnmounted(() => {
               placeholder="8-20 位，含大小写字母和数字"
             />
             <p class="mt-1.5 text-[11px] text-faint">
-              设置后可使用用户名 + 密码登录
+              设置后可使用邮箱 + 密码登录
             </p>
           </div>
         </div>
       </div>
 
       <p class="text-[11px] leading-relaxed text-faint">
-        手机号或邮箱任选一项注册并验证。另一项可在登录后的「用户中心 → 邮箱与手机」绑定，验证通过后即可用于对应的验证码登录。
+        注册必须先验证邮箱，邮箱将作为主要登录与安全验证方式。手机号可在登录后的「用户中心 → 邮箱与手机」选填绑定。
       </p>
 
       <div class="flex items-start gap-2 text-[12px] leading-5 text-dim">

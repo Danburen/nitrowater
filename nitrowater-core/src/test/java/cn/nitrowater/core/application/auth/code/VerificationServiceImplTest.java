@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Guards the anonymous send whitelist: registration may prove either a phone or an email, and a
+ * Guards the anonymous send whitelist: registration may only be proven by an email code, and a
  * login code is never spent on a target that has no account.
  */
 @ExtendWith(MockitoExtension.class)
@@ -64,6 +64,19 @@ class VerificationServiceImplTest {
         CodeResult result = service.sendCodeForAnonymous(req);
         assertEquals("email-code-key", result.getKey());
         verify(sender).sendCode("someone@example.com", VerifyScene.REGISTER);
+    }
+
+    @Test
+    void registerSceneRejectsSmsCodes() {
+        SendCodeReq req = new SendCodeReq();
+        req.setTarget("13800138000");
+        req.setChannel(VerifyChannel.SMS);
+        req.setScene(VerifyScene.REGISTER);
+
+        BizException error = assertThrows(BizException.class, () -> service.sendCodeForAnonymous(req));
+        assertEquals(BaseResponseCode.CHANNEL_NOT_SUPPORT.getCode(), error.getErrorCode());
+        verifyNoInteractions(codeSenderFactory);
+        verifyNoInteractions(encryptedKeyService);
     }
 
     @Test

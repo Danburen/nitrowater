@@ -27,6 +27,24 @@ public interface AccountCoreService {
     void setPassword(long userUid, String newPwd, String confirmPwd, @Nullable DeviceInfo deviceInfo);
 
     /**
+     * Starts initial email binding for an authenticated account that has no verified email yet.
+     * No step-up re-auth token is required; proving ownership of the new address is the check.
+     *
+     * @param userUid    authenticated account
+     * @param email      email to bind, or {@code null} to resend to an existing unverified address
+     * @param deviceInfo device fingerprint for audit logging, may be {@code null}
+     * @return code send result carrying the verification key
+     */
+    CodeResult bindInitialEmail(long userUid, String email, @Nullable DeviceInfo deviceInfo);
+
+    /**
+     * Verifies the code from {@link #bindInitialEmail} and persists the email as verified.
+     *
+     * @param deviceInfo device fingerprint for audit logging, may be {@code null}
+     */
+    void verifyInitialEmail(String verifyKey, String code, long userUid, @Nullable DeviceInfo deviceInfo);
+
+    /**
      * Starts email binding: sends a code to the new address and returns its verify key.
      *
      * @param deviceInfo device fingerprint for audit logging, may be {@code null}
@@ -77,15 +95,23 @@ public interface AccountCoreService {
     CodeResult activatePhone(long userUid, String phone, @Nullable DeviceInfo deviceInfo);
 
     /**
-     * Unbind email (authenticated via reAuthToken).
+     * Unbind email (authenticated via reAuthToken). The primary verified email cannot be unbound.
      *
      * @param deviceInfo device fingerprint for audit logging, may be {@code null}
      */
     void unbindEmail(long userUid, String email, @Nullable DeviceInfo deviceInfo);
 
     /**
+     * Unbind phone number (authenticated via reAuthToken). Requires a verified primary email so
+     * the account always keeps a login and recovery contact.
+     *
+     * @param deviceInfo device fingerprint for audit logging, may be {@code null}
+     */
+    void unbindPhone(long userUid, String phone, @Nullable DeviceInfo deviceInfo);
+
+    /**
      * Reset password using a reAuthToken (consumed one-time).
-     * Called after the forgot-password SMS verification flow.
+     * Called after the forgot-password verification flow.
      *
      * @param deviceInfo device fingerprint for audit logging, may be {@code null}
      */
@@ -93,23 +119,24 @@ public interface AccountCoreService {
 
     /**
      * Step 1: Initiate forgot-password re-authentication.
-     * <p>Resolves identifier → uid → bound phone, sends SMS code,
-     * stores the phone in Redis key {@code op:verify:context:fp:{verifyKey}} for later verification.</p>
+     * <p>Resolves identifier → uid, prefers the verified email (falling back to a bound phone),
+     * sends the code, and stores the channel + target in Redis key
+     * {@code op:verify:context:fp:{verifyKey}} for later verification.</p>
      *
      * @param identifier phone/email/username
-     * @return reAuthKey (the SMS verify key), or {@code null} if no bound phone found
+     * @return reAuthKey (the verify key), or {@code null} if no usable contact is bound
      */
     @Nullable
     String initiateForgotPasswordReAuth(String identifier);
 
     /**
-     * Step 2: Verify forgot-password SMS code and generate a one-time token.
-     * <p>Reads the phone from Redis key {@code op:verify:context:fp:{reAuthKey}} (not deleted),
+     * Step 2: Verify forgot-password code and generate a one-time token.
+     * <p>Reads the channel/target from Redis key {@code op:verify:context:fp:{reAuthKey}} (not deleted),
      * {@link VerificationService#verifyCode verifies}
      * the code, then deletes the Redis key only on success — allowing retry on wrong code.</p>
      *
      * @param reAuthKey the verify key returned from step 1
-     * @param code      the SMS code from the user
+     * @param code      the verification code from the user
      * @return {@link TokenResult} containing the one-time token, or {@code null} if expired
      */
     @Nullable

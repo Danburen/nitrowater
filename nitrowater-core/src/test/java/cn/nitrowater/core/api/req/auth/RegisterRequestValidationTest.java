@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Bean Validation contract tests for {@link RegisterRequest}.
  *
- * <p>Password is optional by design (a user may register with a phone code and add a password
+ * <p>Email is the required primary identifier and must be proven through the email channel.
+ * Password is optional by design (a user may register with an email code and add a password
  * later), so {@code null} / empty / blank values must pass the DTO layer. When a non-blank
  * password is supplied it must still satisfy {@link cn.nitrowater.lib.common.validation.StrongPassword}.
  * The DTO also rejects a phone-shaped username so username resolution can never collide with
@@ -34,16 +35,16 @@ class RegisterRequestValidationTest {
         return FACTORY.getValidator();
     }
 
-    /** Builds an otherwise fully valid request so password violations are isolated. */
+    /** Builds an otherwise fully valid email registration request. */
     private static RegisterRequest validRequest() {
         RegisterRequest req = new RegisterRequest();
-        req.setPhone("13800138000");
+        req.setEmail("tester@example.com");
         req.setUsername("tester01");
         req.setPassword("Passw0rd123");
 
         VerifyCodeDto verify = new VerifyCodeDto();
-        verify.setChannel(VerifyChannel.SMS);
-        verify.setTarget("13800138000");
+        verify.setChannel(VerifyChannel.EMAIL);
+        verify.setTarget("tester@example.com");
         verify.setCode("123456");
         verify.setScene(VerifyScene.REGISTER);
         req.setVerify(verify);
@@ -56,6 +57,12 @@ class RegisterRequestValidationTest {
         return validator().validate(req).stream()
                 .filter(v -> "password".equals(v.getPropertyPath().toString()))
                 .map(ConstraintViolation::getMessage)
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> properties(RegisterRequest req) {
+        return validator().validate(req).stream()
+                .map(v -> v.getPropertyPath().toString())
                 .collect(Collectors.toSet());
     }
 
@@ -82,9 +89,7 @@ class RegisterRequestValidationTest {
         RegisterRequest req = validRequest();
         req.setPassword("");
 
-        Set<String> properties = validator().validate(req).stream()
-                .map(v -> v.getPropertyPath().toString())
-                .collect(Collectors.toSet());
+        Set<String> properties = properties(req);
 
         assertTrue(properties.isEmpty(),
                 "valid request with an empty optional password must pass, got: " + properties);
@@ -116,9 +121,7 @@ class RegisterRequestValidationTest {
         RegisterRequest req = validRequest();
         req.setAgreed(false);
 
-        Set<String> properties = validator().validate(req).stream()
-                .map(v -> v.getPropertyPath().toString())
-                .collect(Collectors.toSet());
+        Set<String> properties = properties(req);
 
         assertTrue(properties.contains("agreed"),
                 "registration without accepting the terms/privacy policy must be refused, got: "
@@ -134,66 +137,34 @@ class RegisterRequestValidationTest {
         assertFalse(messages.isEmpty(), "weak (non-blank) password must still violate @StrongPassword");
     }
 
-    /** Builds a fully valid email registration request. */
-    private static RegisterRequest validEmailRequest() {
-        RegisterRequest req = new RegisterRequest();
-        req.setEmail("tester@example.com");
-        req.setUsername("tester01");
-        req.setPassword("Passw0rd123");
-
-        VerifyCodeDto verify = new VerifyCodeDto();
-        verify.setChannel(VerifyChannel.EMAIL);
-        verify.setTarget("tester@example.com");
-        verify.setCode("123456");
-        verify.setScene(VerifyScene.REGISTER);
-        req.setVerify(verify);
-        req.setAgreed(true);
-        return req;
-    }
-
-    private static Set<String> properties(RegisterRequest req) {
-        return validator().validate(req).stream()
-                .map(v -> v.getPropertyPath().toString())
-                .collect(Collectors.toSet());
-    }
-
     @Test
     void emailRegistrationHasNoViolations() {
-        assertTrue(properties(validEmailRequest()).isEmpty(),
-                "a valid email registration must pass validation, got: " + properties(validEmailRequest()));
+        assertTrue(properties(validRequest()).isEmpty(),
+                "a valid email registration must pass validation, got: " + properties(validRequest()));
     }
 
     @Test
-    void phoneAndEmailAreMutuallyExclusive() {
-        RegisterRequest req = validEmailRequest();
-        req.setPhone("13800138000");
-
-        assertTrue(properties(req).contains("singleIdentifier"),
-                "supplying both identifiers must be refused, got: " + properties(req));
-    }
-
-    @Test
-    void registrationRequiresAnIdentifier() {
+    void registrationRequiresEmail() {
         RegisterRequest req = validRequest();
-        req.setPhone(null);
+        req.setEmail(null);
 
-        assertTrue(properties(req).contains("singleIdentifier"),
-                "registration without an identifier must be refused, got: " + properties(req));
+        assertTrue(properties(req).contains("email"),
+                "registration without an email must be refused, got: " + properties(req));
     }
 
     @Test
     void emailRegistrationRejectsSmsProof() {
-        RegisterRequest req = validEmailRequest();
+        RegisterRequest req = validRequest();
         req.getVerify().setChannel(VerifyChannel.SMS);
 
         assertTrue(properties(req).contains("verifyChannelMatching"),
-                "an email registration must prove the address over the email channel, got: "
+                "registration must prove the address over the email channel, got: "
                         + properties(req));
     }
 
     @Test
-    void verificationTargetMustMatchChosenIdentifier() {
-        RegisterRequest req = validEmailRequest();
+    void verificationTargetMustMatchEmail() {
+        RegisterRequest req = validRequest();
         req.getVerify().setTarget("other@example.com");
 
         assertTrue(properties(req).contains("verifyTargetMatching"),
@@ -202,7 +173,7 @@ class RegisterRequestValidationTest {
 
     @Test
     void malformedEmailIsRejected() {
-        RegisterRequest req = validEmailRequest();
+        RegisterRequest req = validRequest();
         req.setEmail("not-an-email");
         req.getVerify().setTarget("not-an-email");
 

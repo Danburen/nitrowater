@@ -9,6 +9,6 @@ import cn.nitrowater.core.api.auth.VerifyScene;
 public class ReAuthReq {
     @NotNull
     private VerifyScene scene;
-    /** Optional channel; defaults to SMS when a phone is bound, otherwise EMAIL. */
+    /** Optional channel; defaults to EMAIL when bound, otherwise SMS for legacy accounts. */
     private VerifyChannel channel;
 }

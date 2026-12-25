@@ -10,12 +10,12 @@ public interface RegisterService {
     /**
      * Registers a normal account from the public registration form.
      *
-     * <p>Registration proves exactly one contact channel: a phone by SMS code or an email by email
-     * code. The proven target is stored as verified; the other one can be bound later from the user
-     * center against the authenticated account.</p>
+     * <p>Email is the required primary identifier and is proven by an email verification code.
+     * Phone numbers are optional bindings added later from the user center, never a registration
+     * identifier.</p>
      *
-     * @param body    phone or email + username (required), optional password
-     * @param codeKey cookie key of the code sent to the chosen target
+     * @param body    verified email + username (required), optional password
+     * @param codeKey cookie key of the code sent to the email target
      * @return the persisted {@link User}
      */
     @Transactional

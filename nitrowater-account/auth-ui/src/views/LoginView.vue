@@ -21,7 +21,7 @@ const route = useRoute()
 
 const ERROR_MESSAGES: Record<string, string> = {
   captcha: '验证码不正确，请重新输入',
-  credentials: '用户名或密码不正确',
+  credentials: '账号或密码不正确',
   disabled: '账号已被禁用，请联系管理员',
   locked: '尝试次数过多，请稍后再试',
   daily: '今日尝试次数过多，请明天再试',
@@ -102,7 +102,7 @@ function switchMode(next: LoginMode) {
 /** Cooldown scope: the backend keys its 1-minute window by channel + normalized target. */
 function codeScope(): CooldownScope {
   const target = codeIdentifier.value.trim()
-  return { scene: 'login', channel: channelOf(target) ?? 'sms', target }
+  return { scene: 'login', channel: channelOf(target) ?? 'email', target }
 }
 
 watch(codeIdentifier, () => {
@@ -126,11 +126,11 @@ watch(codeIdentifier, () => {
 function openCodeCaptcha() {
   const target = codeIdentifier.value.trim()
   if (!target) {
-    codeError.value = '请先填写手机号或邮箱'
+    codeError.value = '请先填写邮箱地址'
     return
   }
   if (!channelOf(target)) {
-    codeError.value = '请输入正确的手机号或邮箱'
+    codeError.value = '请输入正确的邮箱地址（老账号可输入手机号）'
     return
   }
   codeError.value = ''
@@ -142,7 +142,7 @@ async function sendCodeWithCaptcha(captcha: string) {
   const target = codeIdentifier.value.trim()
   const channel = channelOf(target)
   if (!channel) {
-    codeError.value = '请输入正确的手机号或邮箱'
+    codeError.value = '请输入正确的邮箱地址（老账号可输入手机号）'
     return
   }
   showCodeCaptcha.value = false
@@ -153,7 +153,9 @@ async function sendCodeWithCaptcha(captcha: string) {
   try {
     await sendLoginCode(target, channel, captcha)
     codeSentTo.value = target
-    codeNotice.value = '验证码已发送，请留意短信或邮箱'
+    codeNotice.value = channel === 'email'
+      ? '验证码已发送，请留意邮箱'
+      : '验证码已发送，请留意手机短信'
     startCodeCooldown(60, codeScope())
   } catch (error) {
     codeError.value = messageOf(error)
@@ -173,11 +175,11 @@ async function submitCodeLogin() {
   const target = codeIdentifier.value.trim()
   const code = loginCode.value.trim()
   if (!target || !code) {
-    codeError.value = '请填写手机号/邮箱和验证码'
+    codeError.value = '请填写邮箱和验证码'
     return
   }
   if (!channelOf(target)) {
-    codeError.value = '请输入正确的手机号或邮箱'
+    codeError.value = '请输入正确的邮箱地址（老账号可输入手机号）'
     return
   }
   codeSubmitting.value = true
@@ -274,7 +276,7 @@ onMounted(() => {
         :class="mode === 'code' ? 'bg-accent text-white' : 'text-dim hover:text-ink'"
         @click="switchMode('code')"
       >
-        验证码登录
+        邮箱验证码登录
       </button>
     </div>
 
@@ -314,7 +316,7 @@ onMounted(() => {
           size="large"
           :prefix-icon="User"
           autocomplete="username"
-          placeholder="请输入账号"
+          placeholder="请输入邮箱、手机号或用户名"
           required
         />
       </div>
@@ -372,13 +374,13 @@ onMounted(() => {
           v-if="codeNeedRegister"
           :to="{
             path: '/register',
-            query: codeNeedRegister.channel === 'sms'
-              ? { phone: codeNeedRegister.target }
-              : { email: codeNeedRegister.target },
+            query: codeNeedRegister.channel === 'email'
+              ? { email: codeNeedRegister.target }
+              : {},
           }"
           class="auth-link ml-1"
         >
-          前往注册
+          前往注册{{ codeNeedRegister.channel === 'sms' ? '（使用邮箱）' : '' }}
         </RouterLink>
       </div>
 
@@ -386,15 +388,18 @@ onMounted(() => {
         <label
           class="auth-label"
           for="code-identifier"
-        >手机号 / 邮箱</label>
+        >邮箱</label>
         <ElInput
           id="code-identifier"
           v-model="codeIdentifier"
           size="large"
           :prefix-icon="User"
           autocomplete="username"
-          placeholder="输入手机号或邮箱"
+          placeholder="请输入邮箱地址"
         />
+        <p class="mt-1.5 text-[11px] text-faint">
+          默认使用邮箱验证码；已绑定手机号的老账号仍可输入手机号接收短信验证码。
+        </p>
       </div>
 
       <div>

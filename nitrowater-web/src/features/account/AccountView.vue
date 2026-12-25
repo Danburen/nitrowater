@@ -2,23 +2,25 @@
 /**
  * User center: nickname, password, email and phone management.
  *
- * <p>Every sensitive mutation asks the server for a short-lived re-auth token first. The token is
- * scene-bound and single-use; the new email/phone is only persisted after the code sent to that
- * target is verified.</p>
+ * <p>Email is the primary identity: the first binding only verifies the new address, while later
+ * changes and other sensitive mutations ask the server for a short-lived re-auth token first. The
+ * token is scene-bound and single-use; the new email/phone is only persisted after the code sent
+ * to that target is verified.</p>
  */
 import { reactive, ref, watch } from 'vue'
 import { toast } from '../../shared/ui/toast'
 import { useAuth } from '../../auth/useAuth'
 import {
-  activateEmail,
   activatePhone,
+  bindEmail,
   changeEmail,
   changePhone,
   fetchAccountMe,
   resetPassword,
   setPassword,
-  unbindEmail,
+  unbindPhone,
   updateNickname,
+  verifyBindEmail,
   verifyChangeEmail,
   verifyChangePhone,
   type AccountMe,
@@ -59,7 +61,7 @@ const targetDialog = reactive({
 
 const codeDialog = reactive({
   visible: false,
-  kind: 'email' as 'email' | 'phone',
+  operation: 'bind-email' as 'bind-email' | 'change-email' | 'change-phone',
   title: '',
   verifyKey: '',
   code: '',
@@ -178,33 +180,49 @@ function openPhoneTarget(kind: 'bind-phone' | 'change-phone'): void {
   targetDialog.visible = true
 }
 
-function openEmailActivate(): void {
-  askReAuth('activate', async (token) => {
-    const result = await activateEmail(token)
-    openCodeDialog('邮箱激活验证码', 'email', result.verifyKey)
-  })
+async function openEmailActivate(): Promise<void> {
+  try {
+    const result = await bindEmail()
+    openCodeDialog('邮箱激活验证码', 'bind-email', result.verifyKey)
+  } catch (cause) {
+    toast.error(message(cause))
+  }
 }
 
 function openPhoneActivate(): void {
   askReAuth('activate', async (token) => {
     const result = await activatePhone(token)
-    openCodeDialog('手机号激活验证码', 'phone', result.verifyKey)
+    openCodeDialog('手机号激活验证码', 'change-phone', result.verifyKey)
   })
 }
 
-function openEmailUnbind(): void {
+function openPhoneUnbind(): void {
   askReAuth('unbind', async (token) => {
-    await unbindEmail(token)
-    toast.success('邮箱已解绑')
+    await unbindPhone(token)
+    toast.success('手机号已解绑')
     await load()
   })
 }
 
 async function submitTarget(): Promise<void> {
   const value = targetDialog.value.trim()
-  const isEmail = targetDialog.kind.endsWith('email')
+  const kind = targetDialog.kind
+  const isEmail = kind.endsWith('email')
   if (isEmail ? !EMAIL_RE.test(value) : !PHONE_RE.test(value)) {
     toast.warning(isEmail ? '请输入有效邮箱地址' : '请输入有效手机号')
+    return
+  }
+  if (kind === 'bind-email') {
+    targetDialog.submitting = true
+    try {
+      const result = await bindEmail(value)
+      targetDialog.visible = false
+      openCodeDialog('邮箱验证码', 'bind-email', result.verifyKey)
+    } catch (cause) {
+      toast.error(message(cause))
+    } finally {
+      targetDialog.submitting = false
+    }
     return
   }
   targetDialog.visible = false
@@ -215,16 +233,20 @@ async function submitTarget(): Promise<void> {
         ? await changeEmail(value, token)
         : await changePhone(value, token)
       openCodeDialog(isEmail ? '新邮箱验证码' : '新手机号验证码',
-        isEmail ? 'email' : 'phone', result.verifyKey)
+        isEmail ? 'change-email' : 'change-phone', result.verifyKey)
     })
   } finally {
     targetDialog.submitting = false
   }
 }
 
-function openCodeDialog(title: string, kind: 'email' | 'phone', verifyKey: string): void {
+function openCodeDialog(
+  title: string,
+  operation: 'bind-email' | 'change-email' | 'change-phone',
+  verifyKey: string,
+): void {
   codeDialog.title = title
-  codeDialog.kind = kind
+  codeDialog.operation = operation
   codeDialog.verifyKey = verifyKey
   codeDialog.code = ''
   codeDialog.visible = true
@@ -238,13 +260,21 @@ async function submitCode(): Promise<void> {
   }
   codeDialog.submitting = true
   try {
-    if (codeDialog.kind === 'email') {
+    if (codeDialog.operation === 'bind-email') {
+      await verifyBindEmail(codeDialog.verifyKey, code)
+    } else if (codeDialog.operation === 'change-email') {
       await verifyChangeEmail(codeDialog.verifyKey, code)
     } else {
       await verifyChangePhone(codeDialog.verifyKey, code)
     }
     codeDialog.visible = false
-    toast.success(codeDialog.kind === 'email' ? '邮箱已更新' : '手机号已更新')
+    toast.success(
+      codeDialog.operation === 'bind-email'
+        ? '邮箱已绑定'
+        : codeDialog.operation === 'change-email'
+          ? '邮箱已更新'
+          : '手机号已更新',
+    )
     await load()
   } catch (cause) {
     toast.error(message(cause))
@@ -265,23 +295,31 @@ function message(cause: unknown): string {
         账号设置
       </h2>
       <p class="mt-1 max-w-[640px] text-xs leading-5 text-faint">
-        管理展示信息与账号安全。敏感操作会先进行短信或邮箱验证。
+        管理展示信息与账号安全。敏感操作会先进行邮箱或手机号验证。
       </p>
     </header>
 
     <div
-      v-if="me?.emailMasked && !me.phoneMasked"
+      v-if="me && (!me.emailMasked || !me.emailVerified)"
       role="status"
       class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-warn/30 bg-warn/5 px-4 py-3"
     >
       <p class="text-sm text-ink">
-        建议您添加绑定手机号，以确保账号安全性。
+        请绑定并验证邮箱，邮箱将作为主要登录与安全验证方式。
       </p>
       <button
+        v-if="!me.emailMasked"
         class="btn btn-primary btn-sm"
-        @click="openPhoneTarget('bind-phone')"
+        @click="openEmailTarget('bind-email')"
       >
-        绑定手机号
+        绑定邮箱
+      </button>
+      <button
+        v-else
+        class="btn btn-primary btn-sm"
+        @click="openEmailActivate"
+      >
+        验证邮箱
       </button>
     </div>
 
@@ -341,7 +379,7 @@ function message(cause: unknown): string {
             账号安全
           </h2>
           <p class="mt-1 text-xs text-faint">
-            修改密码前需要通过已绑定的手机号或邮箱完成一次安全验证。
+            修改密码前需要通过已绑定的邮箱（或手机号）完成一次安全验证。
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
@@ -371,7 +409,7 @@ function message(cause: unknown): string {
             邮箱与手机
           </h2>
           <p class="mt-1 text-xs text-faint">
-            修改绑定需要验证新地址的所有权；未验证的绑定不会被当作有效联系方式。
+            邮箱是主要登录与安全验证方式，必须验证且不可解绑；手机号为可选绑定，可随时解绑。
           </p>
         </div>
 
@@ -414,20 +452,13 @@ function message(cause: unknown): string {
               >
                 修改邮箱
               </button>
-              <button
-                v-if="me.emailMasked && me.emailVerified"
-                class="btn btn-sm"
-                @click="openEmailUnbind"
-              >
-                解绑邮箱
-              </button>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft/60 px-4 py-3">
             <div class="min-w-0">
               <p class="text-sm text-ink">
-                手机号
+                手机号（可选）
               </p>
               <p class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-faint">
                 <span>{{ me.phoneMasked || '未绑定' }}</span>
@@ -461,6 +492,13 @@ function message(cause: unknown): string {
                 @click="openPhoneTarget('change-phone')"
               >
                 修改手机号
+              </button>
+              <button
+                v-if="me.phoneMasked && me.emailVerified"
+                class="btn btn-sm"
+                @click="openPhoneUnbind"
+              >
+                解绑手机号
               </button>
             </div>
           </div>

@@ -96,7 +96,11 @@ public class VerificationServiceImpl implements VerificationService {
             throw new InvalidVerifySceneException();
         }
         VerifyChannel channel = dto.getChannel();
-        // both channels are valid for REGISTER; anonymous sends are gated by captcha and rate limits.
+        // Email is the only registration identifier; do not spend SMS sends on a code registration
+        // can never consume.
+        if (dto.getScene() == VerifyScene.REGISTER && channel != VerifyChannel.EMAIL) {
+            throw new BizException(BaseResponseCode.CHANNEL_NOT_SUPPORT, channel.getValue());
+        }
         String target = channel == VerifyChannel.EMAIL
                 ? AuthIdentifierUtil.normalizeEmail(dto.getTarget())
                 : AuthIdentifierUtil.normalizePhone(dto.getTarget());

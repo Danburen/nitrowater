@@ -76,11 +76,12 @@ public class AuthAccountController {
         String rawPhone = userDatumCoreService.getRawPhone(uid);
         String rawEmail = userDatumCoreService.getRawEmail(uid);
         List<String> channels = new ArrayList<>(2);
-        if (rawPhone != null) {
-            channels.add(VerifyChannel.SMS.name());
-        }
+        // Email first: it is the primary verification channel once bound.
         if (rawEmail != null) {
             channels.add(VerifyChannel.EMAIL.name());
+        }
+        if (rawPhone != null) {
+            channels.add(VerifyChannel.SMS.name());
         }
         return ApiResponse.success(new ReAuthInfoResp(
                 rawPhone == null ? null : MaskUtil.maskPhone(rawPhone),
@@ -116,11 +117,12 @@ public class AuthAccountController {
         if (requested != null) {
             return requested;
         }
-        if (userDatumCoreService.getRawPhone(uid) != null) {
-            return VerifyChannel.SMS;
-        }
+        // Email is the primary channel; phone only remains as a fallback for legacy accounts.
         if (userDatumCoreService.getRawEmail(uid) != null) {
             return VerifyChannel.EMAIL;
+        }
+        if (userDatumCoreService.getRawPhone(uid) != null) {
+            return VerifyChannel.SMS;
         }
         throw new BizException(BaseResponseCode.NOT_FOUND);
     }
@@ -180,6 +182,24 @@ public class AuthAccountController {
         return ApiResponse.success();
     }
 
+    @Operation(summary = "Bind the initial email without step-up re-auth")
+    @PostMapping("/email/bind")
+    @RateLimit(key = "account.default", permits = 5, window = 300)
+    public ApiResponse<EmailChangeVo> bindInitialEmail(@Valid @RequestBody EmailBindReq body) {
+        long uid = UserCtxHolder.getUserUid();
+        CodeResult result = accountCoreService.bindInitialEmail(uid, body.getEmail(), body.getDeviceInfo());
+        return ApiResponse.success(new EmailChangeVo(result.getKey()));
+    }
+
+    @Operation(summary = "Verify the initial email binding code")
+    @PostMapping("/email/bind/verify")
+    @RateLimit(key = "account.default", permits = 5, window = 300)
+    public ApiResponse<Void> verifyInitialEmail(@Valid @RequestBody EmailChangeVerifyReq body) {
+        long uid = UserCtxHolder.getUserUid();
+        accountCoreService.verifyInitialEmail(body.getVerifyKey(), body.getCode(), uid, body.getDeviceInfo());
+        return ApiResponse.success();
+    }
+
     @Operation(summary = "发起修改手机号 — 保存为新手机号（未激活）并发送激活码")
     @PostMapping("/phone/change")
     @RateLimit(key = "account.default", permits = 5, window = 300)
@@ -213,6 +233,15 @@ public class AuthAccountController {
     public ApiResponse<Void> unbindEmail(@Valid @RequestBody EmailReAuthReq body) {
         Long uid = singleUseTokenService.consumeVerifyToken(body.getReAuthToken(), VerifyScene.UNBIND.name());
         accountCoreService.unbindEmail(uid, body.getEmail(), body.getDeviceInfo());
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "Unbind the optional phone number (requires verified email)")
+    @PostMapping("/phone/unbind")
+    @RateLimit(key = "account.default", permits = 5, window = 300)
+    public ApiResponse<Void> unbindPhone(@Valid @RequestBody PhoneReAuthReq body) {
+        Long uid = singleUseTokenService.consumeVerifyToken(body.getReAuthToken(), VerifyScene.UNBIND.name());
+        accountCoreService.unbindPhone(uid, body.getPhone(), body.getDeviceInfo());
         return ApiResponse.success();
     }
 }

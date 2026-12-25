@@ -30,7 +30,7 @@ const emit = defineEmits<{
 
 const open = ref(props.visible)
 const info = ref<ReAuthInfo | null>(null)
-const channel = ref<VerifyChannel>('SMS')
+const channel = ref<VerifyChannel>('EMAIL')
 const step = ref<1 | 2>(1)
 const loading = ref(false)
 const sending = ref(false)
@@ -86,9 +86,9 @@ async function init(): Promise<void> {
   loading.value = true
   try {
     info.value = await fetchReAuthInfo()
-    channel.value = channels.value[0] ?? 'SMS'
+    channel.value = channels.value[0] ?? 'EMAIL'
     if (!channels.value.length) {
-      error.value = '当前账号没有可用于安全验证的手机号或邮箱'
+      error.value = '当前账号没有可用于安全验证的邮箱或手机号'
     } else {
       restoreCooldown(cooldownScope())
     }

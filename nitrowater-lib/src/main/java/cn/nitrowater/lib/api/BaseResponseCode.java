@@ -53,6 +53,9 @@ public enum BaseResponseCode implements ResponseCode {
 
     EMAIL_INVALID("email.verify.invalid"),
     EMAIL_NOT_FOUND("email.not.found"),
+    EMAIL_ALREADY_VERIFIED("email.verify.already_verified"),
+    EMAIL_NOT_VERIFIED("email.not.verified"),
+    EMAIL_UNBIND_FORBIDDEN("email.verify.cannot_unbind"),
     TWO_VALUE_MUST_DIFFERENT("verify.two_value_must_diff"),
 
     AUDIT_TASK_NOT_FOUND("audit.task.not_found"),

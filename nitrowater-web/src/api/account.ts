@@ -112,6 +112,25 @@ export async function setPassword(newPwd: string, confirmPwd: string, reAuthToke
   })))
 }
 
+/**
+ * Binds the first (or activates a stored unverified) email. No step-up re-auth token is required
+ * for the initial binding; the verification code sent to the address is the ownership proof.
+ */
+export async function bindEmail(email?: string): Promise<ChangeTarget> {
+  return readJson<ChangeTarget>(await apiFetch('/api/auth/account/email/bind', jsonInit({
+    email: email || null,
+    deviceInfo: deviceInfo(),
+  })))
+}
+
+export async function verifyBindEmail(verifyKey: string, code: string): Promise<void> {
+  await readJson<void>(await apiFetch('/api/auth/account/email/bind/verify', jsonInit({
+    verifyKey,
+    code,
+    deviceInfo: deviceInfo(),
+  })))
+}
+
 export async function changeEmail(newEmail: string, reAuthToken: string): Promise<ChangeTarget> {
   return readJson<ChangeTarget>(await apiFetch('/api/auth/account/email/change', jsonInit({
     reAuthToken,
@@ -128,20 +147,6 @@ export async function verifyChangeEmail(verifyKey: string, code: string): Promis
   })))
 }
 
-export async function activateEmail(reAuthToken: string): Promise<ChangeTarget> {
-  return readJson<ChangeTarget>(await apiFetch('/api/auth/account/email/activate', jsonInit({
-    reAuthToken,
-    deviceInfo: deviceInfo(),
-  })))
-}
-
-export async function unbindEmail(reAuthToken: string): Promise<void> {
-  await readJson<void>(await apiFetch('/api/auth/account/email/unbind', jsonInit({
-    reAuthToken,
-    deviceInfo: deviceInfo(),
-  })))
-}
-
 export async function changePhone(newPhone: string, reAuthToken: string): Promise<ChangeTarget> {
   return readJson<ChangeTarget>(await apiFetch('/api/auth/account/phone/change', jsonInit({
     reAuthToken,
@@ -154,6 +159,14 @@ export async function verifyChangePhone(verifyKey: string, code: string): Promis
   await readJson<void>(await apiFetch('/api/auth/account/phone/change/verify', jsonInit({
     verifyKey,
     code,
+    deviceInfo: deviceInfo(),
+  })))
+}
+
+export async function unbindPhone(reAuthToken: string, phone?: string): Promise<void> {
+  await readJson<void>(await apiFetch('/api/auth/account/phone/unbind', jsonInit({
+    reAuthToken,
+    phone,
     deviceInfo: deviceInfo(),
   })))
 }

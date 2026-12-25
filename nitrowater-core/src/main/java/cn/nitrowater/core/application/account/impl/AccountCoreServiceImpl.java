@@ -86,6 +86,42 @@ public class AccountCoreServiceImpl implements AccountCoreService {
 
     @Override
     @Transactional
+    public CodeResult bindInitialEmail(long userUid, String email, DeviceInfo deviceInfo) {
+        UserDatum datum = userDatumCoreService.getUserDatum(userUid);
+        if (Boolean.TRUE.equals(datum.getEmailVerified())) {
+            throw new BizException(BaseResponseCode.EMAIL_ALREADY_VERIFIED);
+        }
+        String current = userDatumCoreService.getRawEmail(userUid);
+        String requested = AuthIdentifierUtil.normalizeEmail(email);
+        if (StringUtil.isBlank(requested)) {
+            if (current == null) {
+                throw new BizException(BaseResponseCode.EMAIL_NOT_FOUND);
+            }
+            // Re-send the activation code for an already stored but unverified address.
+            return sendContactCode(userUid, VerifyChannel.EMAIL, current, false);
+        }
+        if (!AuthIdentifierUtil.isEmail(requested)) {
+            throw new BizException(BaseResponseCode.EMAIL_ADDRESS_EMPTY_OR_INVALID);
+        }
+        if (current != null && current.equals(requested)) {
+            return sendContactCode(userUid, VerifyChannel.EMAIL, current, false);
+        }
+        userDatumCoreService.validateEmailAvailable(userUid, requested);
+        return sendContactCode(userUid, VerifyChannel.EMAIL, requested, true);
+    }
+
+    @Override
+    @Transactional
+    public void verifyInitialEmail(String verifyKey, String code, long userUid, DeviceInfo deviceInfo) {
+        UserDatum datum = userDatumCoreService.getUserDatum(userUid);
+        if (Boolean.TRUE.equals(datum.getEmailVerified())) {
+            throw new BizException(BaseResponseCode.EMAIL_ALREADY_VERIFIED);
+        }
+        verifyChangeEmail(verifyKey, code, userUid, deviceInfo);
+    }
+
+    @Override
+    @Transactional
     public CodeResult activateEmail(long userUid, String email, DeviceInfo deviceInfo) {
         String current = userDatumCoreService.getRawEmail(userUid);
         if (current == null) {
@@ -232,15 +268,39 @@ public class AccountCoreServiceImpl implements AccountCoreService {
         if (emailRaw == null) {
             throw new BizException(BaseResponseCode.EMAIL_NOT_FOUND);
         }
+        UserDatum ud = userDatumCoreService.getUserDatum(userUid);
+        if (Boolean.TRUE.equals(ud.getEmailVerified())) {
+            throw new BizException(BaseResponseCode.EMAIL_UNBIND_FORBIDDEN);
+        }
         String requested = AuthIdentifierUtil.normalizeEmail(email);
         if (requested != null && !emailRaw.equals(requested)) {
             throw new BizException(BaseResponseCode.EMAIL_INVALID);
         }
-        UserDatum ud = userDatumCoreService.getUserDatum(userUid);
         ud.setEmailExpireAt(null);
         ud.setEmailEncrypted(null);
         ud.setEmailHash(null);
         ud.setEmailVerified(false);
+        userDatumRepo.save(ud);
+    }
+
+    @Override
+    @Transactional
+    public void unbindPhone(long userUid, String phone, DeviceInfo deviceInfo) {
+        UserDatum ud = userDatumCoreService.getUserDatum(userUid);
+        if (!Boolean.TRUE.equals(ud.getEmailVerified())) {
+            throw new BizException(BaseResponseCode.EMAIL_NOT_VERIFIED);
+        }
+        String current = userDatumCoreService.getRawPhone(userUid);
+        if (current == null) {
+            throw new BizException(BaseResponseCode.NOT_FOUND);
+        }
+        String requested = AuthIdentifierUtil.normalizePhone(phone);
+        if (requested != null && !current.equals(requested)) {
+            throw new BizException(BaseResponseCode.PHONE_NUMBER_EMPTY_OR_INVALID);
+        }
+        ud.setPhoneEncrypted(null);
+        ud.setPhoneHash(null);
+        ud.setPhoneVerified(false);
         userDatumRepo.save(ud);
     }
 
@@ -274,16 +334,18 @@ public class AccountCoreServiceImpl implements AccountCoreService {
     public String initiateForgotPasswordReAuth(String identifier) {
         try {
             Long uid = userCoreService.resolveUid(identifier);
-            String phone = userDatumCoreService.getRawPhone(uid);
             String email = userDatumCoreService.getRawEmail(uid);
+            String phone = userDatumCoreService.getRawPhone(uid);
             VerifyChannel channel;
             String target;
-            if (phone != null) {
-                channel = VerifyChannel.SMS;
-                target = phone;
-            } else if (email != null) {
+            // Email is the primary verification channel; phone is only a legacy fallback for
+            // accounts that have not bound an email yet.
+            if (email != null) {
                 channel = VerifyChannel.EMAIL;
                 target = email;
+            } else if (phone != null) {
+                channel = VerifyChannel.SMS;
+                target = phone;
             } else {
                 return null;
             }
