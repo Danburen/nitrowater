@@ -12,8 +12,6 @@
  * The download list is fetched eagerly (not on tab switch) so 下载最新版 works from either tab.
  */
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
 import { useRoute } from 'vue-router'
 import { useAuth } from '../../auth/useAuth'
 import {
@@ -24,6 +22,7 @@ import {
   type PluginResource,
 } from '../../api/plugins'
 import PathIcon from '../../shared/ui/PathIcon.vue'
+import PluginMarkdown from './PluginMarkdown.vue'
 
 /** Lazy: the editor (and `md-editor-v3`) must never enter the public bundle. */
 const PluginEditorDrawer = defineAsyncComponent(() => import('./PluginEditorDrawer.vue'))
@@ -49,17 +48,6 @@ const resError = ref(false)
 
 const tab = ref<TabValue>('intro')
 const editorOpen = ref(false)
-
-/**
- * Sanitized readme HTML. `readme` is author-authored, but a compromised admin account must not be
- * able to turn the public detail page into a stored-XSS vector, so every render goes through
- * DOMPurify.
- */
-const mdHtml = computed(() =>
-  plugin.value?.readme
-    ? DOMPurify.sanitize(marked.parse(plugin.value.readme) as string, { USE_PROFILES: { html: true } })
-    : '',
-)
 const latest = computed(() => files.value[0] ?? null)
 
 async function load(): Promise<void> {
@@ -246,14 +234,10 @@ function fmtDate(iso: string | null): string {
           v-if="tab === 'intro'"
           class="pt-6"
         >
-          <template v-if="mdHtml">
-            <!-- eslint-disable vue/no-v-html -- author-authored markdown -->
-            <div
-              class="md-body"
-              v-html="mdHtml"
-            />
-            <!-- eslint-enable vue/no-v-html -->
-          </template>
+          <PluginMarkdown
+            v-if="plugin.readme && plugin.readme.trim()"
+            :source="plugin.readme"
+          />
           <p
             v-else
             class="text-[13px] text-dim"
@@ -367,120 +351,3 @@ function fmtDate(iso: string | null): string {
   </div>
 </template>
 
-<style>
-/* Rendered plugin markdown (author-authored, rendered via marked). */
-.md-body {
-  color: var(--ink);
-  font-size: 14px;
-  line-height: 1.75;
-}
-/* The `align` attribute is obsolete but readers/readmes still use it; keep it working explicitly. */
-.md-body [align='center'] {
-  text-align: center;
-}
-.md-body [align='right'] {
-  text-align: right;
-}
-.md-body [align='left'] {
-  text-align: left;
-}
-/* Tailwind preflight makes every image block-level, which breaks inline badges and alignment. */
-.md-body img {
-  display: inline-block;
-  vertical-align: middle;
-}
-.md-body h1,
-.md-body h2,
-.md-body h3,
-.md-body h4 {
-  margin: 1.3em 0 0.6em;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.md-body h1 {
-  font-size: 1.5em;
-}
-.md-body h2 {
-  font-size: 1.25em;
-}
-.md-body h3 {
-  font-size: 1.1em;
-}
-.md-body h4 {
-  font-size: 1em;
-}
-.md-body p {
-  margin: 0.7em 0;
-}
-.md-body ul,
-.md-body ol {
-  margin: 0.7em 0;
-  padding-left: 1.5em;
-}
-.md-body ul {
-  list-style: disc;
-}
-.md-body ol {
-  list-style: decimal;
-}
-.md-body li {
-  margin: 0.25em 0;
-}
-.md-body a {
-  color: var(--accent);
-  text-decoration: none;
-}
-.md-body a:hover {
-  text-decoration: underline;
-}
-.md-body strong {
-  font-weight: 600;
-}
-.md-body blockquote {
-  margin: 0.8em 0;
-  padding: 0.4em 0 0.4em 0.9em;
-  border-left: 3px solid var(--accent);
-  color: var(--dim);
-}
-.md-body code {
-  padding: 0.1em 0.35em;
-  border-radius: 4px;
-  background: var(--soft);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.92em;
-}
-.md-body pre {
-  margin: 0.8em 0;
-  padding: 0.8em 1em;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--soft);
-  font-size: 12.5px;
-}
-.md-body pre code {
-  padding: 0;
-  background: none;
-}
-.md-body table {
-  width: 100%;
-  margin: 0.9em 0;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.md-body th,
-.md-body td {
-  padding: 0.5em 0.7em;
-  border: 1px solid var(--line);
-  text-align: left;
-}
-.md-body th {
-  background: var(--soft);
-  font-weight: 600;
-}
-.md-body hr {
-  margin: 1.4em 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-</style>

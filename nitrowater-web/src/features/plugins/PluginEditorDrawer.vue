@@ -4,17 +4,19 @@
  *
  * Three tabs keep the editing surface close to the page it affects:
  * - 基本信息 — the card/links/enabled fields (same contract as the admin console);
- * - 入口简述 — a Markdown editor (`md-editor-v3`) with live preview;
+ * - 入口简述 — a Markdown editor (`md-editor-v3`) whose preview opens in a dialog rendered by the
+ *   shared {@link PluginMarkdown} component (same marked + DOMPurify pipeline as the detail page);
  * - 文件 — publish/list/delete jars through the resource service (`.jar` only, server-enforced).
  *
  * The component is lazy-loaded by its parents so `md-editor-v3` never enters the public bundle.
  */
 import { computed, reactive, ref, watch } from 'vue'
-import DOMPurify from 'dompurify'
-import { MdEditor, config } from 'md-editor-v3'
+import { MdEditor, type Footers, type ToolbarNames } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { useTheme } from '../../shared/theme/useTheme'
+import AppDialog from '../../shared/ui/AppDialog.vue'
 import { toast } from '../../shared/ui/toast'
+import PluginMarkdown from './PluginMarkdown.vue'
 import {
   createPlugin,
   deletePluginJar,
@@ -35,21 +37,10 @@ const TABS = [
 ] as const
 type TabValue = (typeof TABS)[number]['value']
 
-/**
- * md-editor-v3 disables raw HTML in its markdown-it instance by default, while the public detail
- * page (marked + DOMPurify) renders it. `markdownItConfig` is a global md-editor-v3 setting (not
- * a component prop), so configure it once when this lazy chunk loads.
- */
-config({
-  markdownItConfig: (md) => {
-    md.set({ html: true })
-  },
-})
-
-/** Same sanitizer configuration as PluginDetailView: raw HTML is allowed, scripts are not. */
-function sanitizePreviewHtml(html: string): string {
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
-}
+/** The built-in preview is replaced by the shared modal preview, so hide its toolbar entries. */
+const TOOLBARS_EXCLUDED: ToolbarNames[] = ['preview', 'previewOnly', 'htmlPreview', 'catalog']
+/** Drop the scroll-sync footer switch: the modal preview does not sync-scroll. */
+const EDITOR_FOOTERS: Footers[] = ['markdownTotal']
 
 const props = defineProps<{
   open: boolean
@@ -68,6 +59,7 @@ const { theme } = useTheme()
 const KEY_RE = /^[a-z0-9][a-z0-9-]*$/
 
 const tab = ref<TabValue>('basic')
+const previewOpen = ref(false)
 const saving = ref(false)
 const loading = ref(false)
 const loadError = ref('')
@@ -126,6 +118,7 @@ function reset(): void {
   uploadVersion.value = ''
   uploadRatio.value = 0
   tab.value = props.initialTab ?? 'basic'
+  previewOpen.value = false
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -463,11 +456,20 @@ function fmtDate(iso: string | null): string {
           <!-- Tab: intro -->
           <div
             v-else-if="tab === 'intro'"
-            class="plugin-intro-editor flex flex-col gap-2"
+            class="flex flex-col gap-2"
           >
-            <p class="text-[12px] text-dim">
-              Markdown 支持标题、列表、表格、代码块；保存后前台会用安全过滤后渲染。
-            </p>
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-[12px] text-dim">
+                Markdown 支持标题、列表、表格、代码块与常见 HTML；保存后前台会用安全过滤后渲染。
+              </p>
+              <button
+                type="button"
+                class="btn btn-sm shrink-0"
+                @click="previewOpen = true"
+              >
+                预览
+              </button>
+            </div>
             <MdEditor
               v-model="form.readme"
               language="zh-CN"
@@ -475,7 +477,9 @@ function fmtDate(iso: string | null): string {
               :no-upload-img="true"
               :no-mermaid="true"
               :no-katex="true"
-              :sanitize="sanitizePreviewHtml"
+              :preview="false"
+              :toolbars-exclude="TOOLBARS_EXCLUDED"
+              :footers="EDITOR_FOOTERS"
               style="height: 460px"
             />
           </div>
@@ -621,25 +625,24 @@ function fmtDate(iso: string | null): string {
       </aside>
     </div>
   </Teleport>
+
+  <AppDialog
+    v-model="previewOpen"
+    title="入口简述预览"
+    width="920px"
+    :show-cancel="false"
+    confirm-text="关闭"
+    @confirm="previewOpen = false"
+  >
+    <PluginMarkdown
+      v-if="form.readme.trim()"
+      :source="form.readme"
+    />
+    <p
+      v-else
+      class="text-sm text-dim"
+    >
+      暂无可预览内容。
+    </p>
+  </AppDialog>
 </template>
-
-<style scoped>
-/* Keep the live preview consistent with PluginDetailView's .md-body markdown styles. */
-.plugin-intro-editor :deep(.md-editor-preview [align='center']) {
-  text-align: center;
-}
-
-.plugin-intro-editor :deep(.md-editor-preview [align='right']) {
-  text-align: right;
-}
-
-.plugin-intro-editor :deep(.md-editor-preview [align='left']) {
-  text-align: left;
-}
-
-/* Tailwind preflight makes every image block-level, which breaks inline badges and alignment. */
-.plugin-intro-editor :deep(.md-editor-preview img) {
-  display: inline-block;
-  vertical-align: middle;
-}
-</style>
