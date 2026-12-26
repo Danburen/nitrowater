@@ -397,9 +397,6 @@ onMounted(() => {
           autocomplete="username"
           placeholder="请输入邮箱地址"
         />
-        <p class="mt-1.5 text-[11px] text-faint">
-          默认使用邮箱验证码；已绑定手机号的老账号仍可输入手机号接收短信验证码。
-        </p>
       </div>
 
       <div>

@@ -10,7 +10,8 @@
  * The component is lazy-loaded by its parents so `md-editor-v3` never enters the public bundle.
  */
 import { computed, reactive, ref, watch } from 'vue'
-import { MdEditor } from 'md-editor-v3'
+import DOMPurify from 'dompurify'
+import { MdEditor, config } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { useTheme } from '../../shared/theme/useTheme'
 import { toast } from '../../shared/ui/toast'
@@ -33,6 +34,22 @@ const TABS = [
   { value: 'files', label: '文件' },
 ] as const
 type TabValue = (typeof TABS)[number]['value']
+
+/**
+ * md-editor-v3 disables raw HTML in its markdown-it instance by default, while the public detail
+ * page (marked + DOMPurify) renders it. `markdownItConfig` is a global md-editor-v3 setting (not
+ * a component prop), so configure it once when this lazy chunk loads.
+ */
+config({
+  markdownItConfig: (md) => {
+    md.set({ html: true })
+  },
+})
+
+/** Same sanitizer configuration as PluginDetailView: raw HTML is allowed, scripts are not. */
+function sanitizePreviewHtml(html: string): string {
+  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+}
 
 const props = defineProps<{
   open: boolean
@@ -446,7 +463,7 @@ function fmtDate(iso: string | null): string {
           <!-- Tab: intro -->
           <div
             v-else-if="tab === 'intro'"
-            class="flex flex-col gap-2"
+            class="plugin-intro-editor flex flex-col gap-2"
           >
             <p class="text-[12px] text-dim">
               Markdown 支持标题、列表、表格、代码块；保存后前台会用安全过滤后渲染。
@@ -458,6 +475,7 @@ function fmtDate(iso: string | null): string {
               :no-upload-img="true"
               :no-mermaid="true"
               :no-katex="true"
+              :sanitize="sanitizePreviewHtml"
               style="height: 460px"
             />
           </div>
@@ -604,3 +622,24 @@ function fmtDate(iso: string | null): string {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+/* Keep the live preview consistent with PluginDetailView's .md-body markdown styles. */
+.plugin-intro-editor :deep(.md-editor-preview [align='center']) {
+  text-align: center;
+}
+
+.plugin-intro-editor :deep(.md-editor-preview [align='right']) {
+  text-align: right;
+}
+
+.plugin-intro-editor :deep(.md-editor-preview [align='left']) {
+  text-align: left;
+}
+
+/* Tailwind preflight makes every image block-level, which breaks inline badges and alignment. */
+.plugin-intro-editor :deep(.md-editor-preview img) {
+  display: inline-block;
+  vertical-align: middle;
+}
+</style>

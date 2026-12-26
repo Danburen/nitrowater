@@ -305,7 +305,7 @@ function message(cause: unknown): string {
       class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-warn/30 bg-warn/5 px-4 py-3"
     >
       <p class="text-sm text-ink">
-        请绑定并验证邮箱，邮箱将作为主要登录与安全验证方式。
+        请绑定并验证邮箱。
       </p>
       <button
         v-if="!me.emailMasked"
@@ -408,9 +408,6 @@ function message(cause: unknown): string {
           <h2 class="text-base font-semibold text-ink">
             邮箱与手机
           </h2>
-          <p class="mt-1 text-xs text-faint">
-            邮箱是主要登录与安全验证方式，必须验证且不可解绑；手机号为可选绑定，可随时解绑。
-          </p>
         </div>
 
         <div class="space-y-3">

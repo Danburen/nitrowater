@@ -342,10 +342,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <p class="text-[11px] leading-relaxed text-faint">
-        注册必须先验证邮箱，邮箱将作为主要登录与安全验证方式。手机号可在登录后的「用户中心 → 邮箱与手机」选填绑定。
-      </p>
-
       <div class="flex items-start gap-2 text-[12px] leading-5 text-dim">
         <ElCheckbox
           v-model="agreed"

@@ -374,6 +374,21 @@ function fmtDate(iso: string | null): string {
   font-size: 14px;
   line-height: 1.75;
 }
+/* The `align` attribute is obsolete but readers/readmes still use it; keep it working explicitly. */
+.md-body [align='center'] {
+  text-align: center;
+}
+.md-body [align='right'] {
+  text-align: right;
+}
+.md-body [align='left'] {
+  text-align: left;
+}
+/* Tailwind preflight makes every image block-level, which breaks inline badges and alignment. */
+.md-body img {
+  display: inline-block;
+  vertical-align: middle;
+}
 .md-body h1,
 .md-body h2,
 .md-body h3,

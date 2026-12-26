@@ -224,6 +224,9 @@ const REPO = {
 
 /** Contribution entry: issues are the lowest-friction way in for a small project. */
 const CONTRIBUTE_URL = `${REPO.github}/issues` as const
+
+/** China site entry: fixed domain, intentionally hard-coded instead of read from env. */
+const CHINA_SITE_URL = 'https://nitrowater.cn' as const
 </script>
 
 <template>
@@ -286,6 +289,20 @@ const CONTRIBUTE_URL = `${REPO.github}/issues` as const
             a third-party request on every visit and cannot follow the theme tokens.
           -->
           <div class="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[12.5px] text-faint">
+            <a
+              :href="CHINA_SITE_URL"
+              target="_blank"
+              rel="noreferrer"
+              title="访问 NitroWater 中国站"
+              class="inline-flex items-center gap-1.5 transition hover:text-ink"
+            >
+              <SvgIcon
+                name="globe"
+                :size="15"
+              />
+              访问中国站
+            </a>
+
             <a
               :href="REPO.github"
               target="_blank"

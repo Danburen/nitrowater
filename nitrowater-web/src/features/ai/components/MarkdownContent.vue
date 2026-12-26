@@ -215,6 +215,29 @@ function hostOf(href: string): string {
 </template>
 
 <style scoped>
+/* Legacy `align` attributes from model/readme HTML still have to center/right-align text. */
+.md :deep([align='center']),
+.md-prose :deep([align='center']) {
+  text-align: center;
+}
+
+.md :deep([align='right']),
+.md-prose :deep([align='right']) {
+  text-align: right;
+}
+
+.md :deep([align='left']),
+.md-prose :deep([align='left']) {
+  text-align: left;
+}
+
+/* Tailwind preflight makes every image block-level, which breaks inline badges and alignment. */
+.md :deep(img),
+.md-prose :deep(img) {
+  display: inline-block;
+  vertical-align: middle;
+}
+
 .md :deep(p),
 .md-prose :deep(p) {
   margin: 0.5em 0;
